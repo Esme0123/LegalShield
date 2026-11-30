@@ -12,6 +12,7 @@ const { assertConnection, closePool } = require('./config/db')
 const { assertSecretsConfigured } = require('./services/authService')
 const { baseOptions: refreshCookieOptions, readRefreshCookie } = require('./utils/refreshCookie')
 const { auditMiddleware } = require('./middlewares/auditMiddleware')
+const sanitizeInput = require('./middlewares/sanitizeInput')
 const { logger } = require('./utils/logger')
 const errors = require('./utils/errors')
 
@@ -116,14 +117,46 @@ if (httpsRedirect) {
 
 app.use(
   helmet({
-    // La API sirve JSON; la CSP endurecida aplica al frontend servido aparte.
-    contentSecurityPolicy: false,
+    // CSP restrictiva (OWASP A05): la API solo entrega JSON, sin recursos que
+    // cargar ni frames donde incrustarse. `default-src 'none'` corta cualquier
+    // intento de ejecucion si una respuesta llegara a interpretarse como HTML.
+    contentSecurityPolicy: {
+      useDefaults: false,
+      directives: {
+        defaultSrc: ["'none'"],
+        baseUri: ["'none'"],
+        frameAncestors: ["'none'"],
+        formAction: ["'none'"],
+        objectSrc: ["'none'"],
+        scriptSrc: ["'none'"],
+        styleSrc: ["'none'"],
+        imgSrc: ["'none'"],
+        fontSrc: ["'none'"],
+        connectSrc: ["'self'"],
+        manifestSrc: ["'none'"],
+        ...(isProduction ? { upgradeInsecureRequests: [] } : {}),
+      },
+    },
+    // X-Content-Type-Options: nosniff (explicito).
+    xContentTypeOptions: true,
+    // X-Frame-Options: DENY (anti-clickjacking).
+    xFrameOptions: { action: 'deny' },
+    // El frontend (otro origen) consume esta API: se permite el recurso cruzado.
     crossOriginResourcePolicy: { policy: 'cross-origin' },
     // HSTS solo en produccion: en local no hay TLS y el navegador recordaria la regla
     // de localhost durante el max-age. Sin preload: es irreversible a corto plazo.
     strictTransportSecurity: isProduction ? { maxAge: hstsMaxAge, includeSubDomains: true, preload: false } : false,
   }),
 )
+
+/**
+ * Permissions-Policy: helmet 8 no emite esta cabecera, asi que se fija de forma
+ * explicita para cerrar las alertas de ZAP (geolocalizacion, microfono, camara).
+ */
+app.use((_req, res, next) => {
+  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()')
+  next()
+})
 
 /** Orígenes permitidos desde CORS_ORIGINS; `*` solo si se configura así. */
 const corsOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173')
@@ -164,6 +197,10 @@ const DOCUMENT_UPLOAD_RE = new RegExp(`^${API_PREFIX}/cases/\\d+/documents/?$`)
 const isDocumentUpload = (req) => req.method === 'POST' && DOCUMENT_UPLOAD_RE.test(req.path)
 app.use(express.json({ limit: '1mb', type: (req) => !isDocumentUpload(req) && /json/i.test(req.headers['content-type'] ?? '') }))
 app.use(express.urlencoded({ extended: true, limit: '1mb' }))
+
+// Sanitizacion global de entradas (OWASP A03): limpia HTML/JS de todo req.body
+// antes de la validacion y de la persistencia (expedientes, clientes, riesgos...).
+app.use(sanitizeInput)
 
 /* -------------------------------------------------------------------------- */
 /* Limitacion global de peticiones                                            */

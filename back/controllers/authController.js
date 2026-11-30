@@ -20,8 +20,9 @@ const { evaluatePassword, PASSWORD_HISTORY_LIMIT, PASSWORD_MAX_AGE_DAYS } = requ
 const {
   USER_CODE_RE,
   USER_CODE_CI_RE,
-  USERNAME_RE,
+  EMAIL_ID_RE,
   normalizeUserCode,
+  normalizeUsernameLogin,
   normalizeLoginIdentifier,
   sanitizeEmail,
 } = require('../utils/identity')
@@ -210,26 +211,45 @@ async function register(req, _res) {
 
 async function login(req, res) {
   const body = req.body ?? {}
-  // Acepta el identificador bajo cualquiera de los alias usados por el frontend:
-  // { userCode }, { username }, { identifier } o { email }.
+  // El unico identificador de acceso es el User ID estandar (nombre.apellido).
+  // Los alias se conservan por compatibilidad de transporte, pero el valor debe
+  // ser ese username: el codigo institucional y el correo se rechazan abajo.
   const rawIdentifier = body.userCode ?? body.username ?? body.identifier ?? body.email
   const { password, captchaToken, captchaResponse } = body
   const ip = getClientIp(req)
+  const rawText = String(rawIdentifier ?? '').trim().replace(/\s+/g, '')
 
-  const identifier = normalizeLoginIdentifier(rawIdentifier)
-  if (!identifier) {
-    throw unprocessable('Identificador invalido', {
-      accepted: {
-        username: USERNAME_RE.source,
-        userCode: USER_CODE_CI_RE.source,
-        email: 'correo institucional (ej: mariana.solis@legalshield.bo)',
+  // Rechazo explicito del codigo institucional (LEG-AAAA-NNNN) y del correo:
+  // mismo 401 generico que una credencial incorrecta y evidencia en security_logs.
+  const looksLikeUserCode = USER_CODE_CI_RE.test(rawText)
+  const looksLikeEmail = EMAIL_ID_RE.test(rawText)
+  if (looksLikeUserCode || looksLikeEmail) {
+    record('AUTH_FAILED', {
+      userCode: looksLikeUserCode ? rawText.toUpperCase() : null,
+      req,
+      details: {
+        reason: 'identificador_no_permitido',
+        identifierType: looksLikeUserCode ? 'user_code' : 'email',
+        ip,
       },
     })
+    throw unauthorized('Credencial inválida')
+  }
+
+  const identifier = normalizeUsernameLogin(rawIdentifier)
+  if (!identifier) {
+    record('AUTH_FAILED', {
+      userCode: null,
+      req,
+      details: { reason: 'identificador_invalido', ip },
+    })
+    throw unauthorized('Credencial inválida')
   }
   if (typeof password !== 'string' || password.length === 0) {
     throw badRequest('La contrasena es obligatoria')
   }
 
+  // Busqueda exclusiva por la columna username: no se aceptan codigo ni correo.
   const user = await one(
     `SELECT u.id, u.user_code, u.username, u.email, u.role_id, u.password_hash,
             u.failed_attempts, u.is_locked, u.status, u.locked_until, u.is_active,
@@ -238,8 +258,8 @@ async function login(req, res) {
             TIMESTAMPDIFF(SECOND, NOW(), u.locked_until) AS remaining_seconds,
             r.code AS role_code, r.name AS role_name
        FROM users u JOIN roles r ON r.id = u.role_id
-      WHERE u.username = ? OR u.email = ? OR u.user_code = ?`,
-    [identifier.toLowerCase(), sanitizeEmail(identifier), normalizeUserCode(identifier) ?? identifier],
+      WHERE u.username = ?`,
+    [identifier],
   )
 
   // Respuesta uniforme para usuario inexistente, cuenta desactivada y clave
@@ -567,7 +587,9 @@ async function captcha(_req, res) {
  */
 async function lockStatus(req, res) {
   const body = req.body ?? {}
-  const identifier = normalizeLoginIdentifier(body.userCode ?? body.identifier ?? body.email)
+  // Mismo identificador unico que el login: solo el User ID estandar. Un codigo
+  // o correo no revela el estado de bloqueo de ninguna cuenta.
+  const identifier = normalizeUsernameLogin(body.userCode ?? body.username ?? body.identifier ?? body.email)
 
   if (!identifier) {
     return res.json({ isLocked: false, requiresOsi: false, remainingSeconds: 0, failedAttempts: 0 })
@@ -578,8 +600,8 @@ async function lockStatus(req, res) {
             TIMESTAMPDIFF(SECOND, NOW(), u.locked_until) AS remaining_seconds,
             r.code AS role_code
        FROM users u JOIN roles r ON r.id = u.role_id
-      WHERE u.username = ? OR u.email = ? OR u.user_code = ?`,
-    [identifier.toLowerCase(), sanitizeEmail(identifier), normalizeUserCode(identifier) ?? identifier],
+      WHERE u.username = ?`,
+    [identifier],
   )
 
   // Identificador inexistente o cuenta desactivada: mismo estado simulado que usa el login.

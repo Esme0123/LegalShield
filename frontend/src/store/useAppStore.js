@@ -316,7 +316,8 @@ export const useAppStore = create((set, get) => ({
    * para que `Login.jsx` no cambie. Nunca inventa una sesion local.
    */
   login: async ({ userId, password, captchaToken, captchaResponse }) => {
-    const code = String(userId ?? '').trim().toUpperCase()
+    // El User ID estandar es nombre.apellido en minusculas.
+    const code = String(userId ?? '').trim().toLowerCase()
     writeLastIdentifier(code)
     set({ lastIdentifier: code })
 
@@ -379,7 +380,7 @@ export const useAppStore = create((set, get) => ({
    * `Login.jsx`, tras un F5, retome la cuenta regresiva sin reiniciarla.
    */
   checkLockStatus: async (userCode) => {
-    const code = String(userCode ?? get().lastIdentifier ?? '').trim().toUpperCase()
+    const code = String(userCode ?? get().lastIdentifier ?? '').trim().toLowerCase()
     if (!code) return { isLocked: false, remainingSeconds: 0, failedAttempts: 0 }
 
     try {

@@ -347,7 +347,7 @@ export default function Login() {
               <form id="login-form" onSubmit={submit} className="space-y-4">
                 <div>
                     <label className="ls-label" htmlFor="userId">
-                      USER ID / USUARIO
+                      USER ID (nombre.apellido)
                     </label>
                   <div className="relative">
                     <input

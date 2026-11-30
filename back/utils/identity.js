@@ -15,13 +15,32 @@ const YEAR = Number(process.env.USER_CODE_YEAR || new Date().getFullYear())
 /** Patron del User ID: tres letras, guion, cuatro digitos, guion, cuatro digitos. */
 const USER_CODE_RE = /^LEG-\d{4}-\d{4}$/
 
-/** Identificador de login flexible: tambien admite username y correo. */
+/**
+ * Identificador de login canonico (U3): solo el User ID estandar
+ * `nombre.apellido` (con sufijo numerico opcional por colision).
+ * El codigo institucional (LEG-AAAA-NNNN) y el correo NO son credenciales de
+ * acceso: el login los rechaza de forma explicita.
+ */
+const USERNAME_RE = /^[a-z]+\.[a-z]+[0-9]*$/i
+const USERNAME_LOGIN_RE = /^[a-z]+\.[a-z]+[0-9]*$/
 const USER_CODE_CI_RE = /^LEG-\d{4}-\d{4}$/i
-const USERNAME_RE = /^[a-zA-Z0-9._-]+$/
 const EMAIL_ID_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i
 
 /**
- * Normaliza cualquier identificador de login aceptado por el backend:
+ * Normaliza el unico identificador de login admitido (User ID estandar):
+ *   · username mariana.solis -> 'mariana.solis'
+ * Devuelve null si el valor es un User ID institucional, un correo o un
+ * formato distinto de nombre.apellido (con digitos finales opcionales).
+ */
+function normalizeUsernameLogin(value) {
+  const raw = String(value ?? '').trim().replace(/\s+/g, '')
+  if (!raw) return null
+  if (USER_CODE_CI_RE.test(raw) || EMAIL_ID_RE.test(raw)) return null
+  return USERNAME_LOGIN_RE.test(raw) ? raw.toLowerCase() : null
+}
+
+/**
+ * Normaliza identificadores de flujos auxiliares (desbloqueo, reinicio):
  *   · User ID corporativo  LEG-2026-0001  ->  'LEG-2026-0001'
  *   · username             mariana.solis  ->  'mariana.solis'
  *   · correo institucional a.b@dominio.bo ->  'a.b@dominio.bo'
@@ -164,8 +183,10 @@ module.exports = {
   USER_CODE_RE,
   USER_CODE_CI_RE,
   USERNAME_RE,
+  USERNAME_LOGIN_RE,
   EMAIL_ID_RE,
   normalizeUserCode,
+  normalizeUsernameLogin,
   normalizeLoginIdentifier,
   describeUserCodePattern,
   generateUserCode,

@@ -76,21 +76,43 @@ export function scorePassword(value = '') {
   }
 }
 
-/** Formato obligatorio de User ID: LEG-AAAA-NNNN */
-export const USER_ID_RE = /^LEG-\d{4}-\d{4}$/
+/**
+ * Formato obligatorio del unico User ID de acceso (U3): nombre.apellido con
+ * sufijo numerico opcional por colision (ej: mariana.solis, marta.perez1).
+ * El codigo institucional (LEG-AAAA-NNNN) y el correo no son credenciales.
+ */
+export const USERNAME_LOGIN_RE = /^[a-z]+\.[a-z]+[0-9]*$/
+export const USER_ID_RE = USERNAME_LOGIN_RE
 
 export function validateUserId(value = '') {
   const raw = value.trim()
   if (!raw) return { valid: false, level: 0, message: 'El User ID es obligatorio.', normalized: raw }
-  const v = raw.toUpperCase()
-  if (v.startsWith('LEG-')) {
-    const parts = v.split('-')
-    if (parts.length !== 3 || parts[1].length !== 4 || parts[2].length !== 4 || !/^\d+$/.test(parts[1] + parts[2])) {
-      return { valid: false, level: 1, message: 'Formato esperado: LEG-2026-0001', normalized: v }
-    }
-    return { valid: true, level: 3, message: 'Identificador conforme al padron del despacho.', normalized: v }
-  }
-  // Acepta username formato nombre.apellido o admin
   if (/\s/.test(raw)) return { valid: false, level: 0, message: 'Sin espacios en el User ID.', normalized: raw }
-  return { valid: true, level: 3, message: 'Identificador valido.', normalized: raw }
+
+  const normalized = raw.toLowerCase()
+  if (/^leg-\d{4}-\d{4}$/.test(normalized)) {
+    return {
+      valid: false,
+      level: 1,
+      message: 'Ingrese su User ID nombre.apellido, no el codigo institucional.',
+      normalized,
+    }
+  }
+  if (normalized.includes('@')) {
+    return {
+      valid: false,
+      level: 1,
+      message: 'Ingrese su User ID nombre.apellido, no el correo electronico.',
+      normalized,
+    }
+  }
+  if (!USERNAME_LOGIN_RE.test(normalized)) {
+    return {
+      valid: false,
+      level: 1,
+      message: 'Formato esperado: nombre.apellido (ej: mariana.solis).',
+      normalized,
+    }
+  }
+  return { valid: true, level: 3, message: 'Identificador conforme al padron del despacho.', normalized }
 }
