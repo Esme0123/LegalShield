@@ -229,7 +229,37 @@ const TABLES = [
      is_read    BOOLEAN NOT NULL DEFAULT FALSE,
      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
      CONSTRAINT fk_notif_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-     INDEX idx_notif_user_unread (user_id, is_read, created_at)
+      INDEX idx_notif_user_unread (user_id, is_read, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  // 3.10 risk_assessments · Analisis de riesgos SIS-321 (Punto 15). El puntaje
+  //      y el nivel se calculan en el servidor (probability * impact) y nunca se
+  //      aceptan desde el cliente.
+  `CREATE TABLE IF NOT EXISTS risk_assessments (
+     id                   INT AUTO_INCREMENT PRIMARY KEY,
+     risk_code            VARCHAR(20)  NOT NULL UNIQUE,
+     asset_name           VARCHAR(160) NOT NULL,
+     event_description    TEXT NOT NULL,
+     probability          INT NOT NULL,
+     impact               INT NOT NULL,
+     risk_score           INT NOT NULL,
+     risk_level           VARCHAR(20) NOT NULL,
+     consequences         TEXT NOT NULL,
+     action_plan          TEXT NOT NULL,
+     target_date          DATE NOT NULL,
+     responsible_user_id  INT NULL,
+     status               VARCHAR(30) NOT NULL DEFAULT 'IDENTIFICADO',
+     created_at           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+     updated_at           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+     CONSTRAINT fk_risk_responsible FOREIGN KEY (responsible_user_id) REFERENCES users(id) ON DELETE SET NULL,
+     CONSTRAINT chk_risk_probability CHECK (probability BETWEEN 1 AND 5),
+     CONSTRAINT chk_risk_impact      CHECK (impact BETWEEN 1 AND 5),
+     CONSTRAINT chk_risk_score       CHECK (risk_score BETWEEN 1 AND 25),
+     CONSTRAINT chk_risk_level       CHECK (risk_level IN ('BAJO', 'MEDIO', 'ALTO', 'CRÍTICO')),
+     CONSTRAINT chk_risk_status      CHECK (status IN ('IDENTIFICADO', 'EN_MITIGACION', 'MITIGADO', 'ACEPTADO')),
+     INDEX idx_risk_level (risk_level),
+     INDEX idx_risk_status (status),
+     INDEX idx_risk_responsible (responsible_user_id)
    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ]
 
@@ -613,6 +643,58 @@ const DEMO_DOCUMENTS = [
   },
 ]
 
+/**
+ * Analisis de riesgos iniciales (SIS-321, Punto 15). Riesgos reales del despacho
+ * con su evaluacion P x I, consecuencias y plan de accion. `responsibleCode`
+ * apunta a una cuenta ya sembrada; el id se resuelve con una subconsulta.
+ */
+const RISK_SEED = [
+  {
+    riskCode: 'RSK-2026-0001',
+    assetName: 'Prueba documental privilegiada de expedientes',
+    eventDescription: 'Fuga de prueba documental privilegiada por compromiso de una sesion de abogado',
+    probability: 3,
+    impact: 5,
+    consequences: 'Divulgacion del secreto profesional, nulidad de la prueba y responsabilidad disciplinaria y penal.',
+    actionPlan: 'MFA obligatorio, rotacion de sesiones, cifrado en reposo y revision trimestral de accesos a documentos privilegiados.',
+    targetDate: '2026-12-31',
+    responsibleCode: 'LEG-2026-0002',
+    status: 'EN_MITIGACION',
+  },
+  {
+    riskCode: 'RSK-2026-0002',
+    assetName: 'Base de datos de plazos procesales',
+    eventDescription: 'Indisponibilidad de la base de datos de plazos procesales por fallo del servidor o ransomware',
+    probability: 2,
+    impact: 5,
+    consequences: 'Perdida de plazos, caducidad de acciones y perjuicio economico directo a los clientes.',
+    actionPlan: 'Respaldo diario cifrado, replicacion, pruebas de restauracion mensuales y monitoreo de disponibilidad.',
+    targetDate: '2026-10-15',
+    responsibleCode: 'LEG-2026-0001',
+    status: 'IDENTIFICADO',
+  },
+  {
+    riskCode: 'RSK-2026-0003',
+    assetName: 'Bitacora forense (security_logs / activity_logs)',
+    eventDescription: 'Intento de manipulacion o borrado de la bitacora forense para ocultar accesos indebidos',
+    probability: 2,
+    impact: 4,
+    consequences: 'Perdida de evidencia, imposibilidad de no repudio y hallazgos criticos en auditoria.',
+    actionPlan: 'Triggers de inmutabilidad, permisos minimos de escritura, envio de logs a almacenamiento WORM y alertas de integridad.',
+    targetDate: '2026-11-30',
+    responsibleCode: 'LEG-2026-0002',
+    status: 'MITIGADO',
+  },
+]
+
+/** Nivel de riesgo segun el puntaje P x I (misma regla que el controller). */
+function riskLevelFor(score) {
+  if (score <= 4) return 'BAJO'
+  if (score <= 9) return 'MEDIO'
+  if (score <= 16) return 'ALTO'
+  return 'CRÍTICO'
+}
+
 /* -------------------------------------------------------------------------- */
 /* Ejecucion                                                                   */
 /* -------------------------------------------------------------------------- */
@@ -922,6 +1004,35 @@ async function main() {
     await run('DELETE FROM users WHERE id = ?', [staleAdmin[0].id])
     logger.info('Cuenta tecnica retirada: LEG-2026-0000 / admin')
   }
+
+  // Analisis de riesgos iniciales (Punto 15). Idempotente por risk_code unico.
+  for (const risk of RISK_SEED) {
+    const score = risk.probability * risk.impact
+    await run(
+      `INSERT INTO risk_assessments
+         (risk_code, asset_name, event_description, probability, impact, risk_score, risk_level,
+          consequences, action_plan, target_date, responsible_user_id, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT id FROM users WHERE user_code = ?), ?)
+       ON DUPLICATE KEY UPDATE
+         asset_name = VALUES(asset_name),
+         event_description = VALUES(event_description),
+         probability = VALUES(probability),
+         impact = VALUES(impact),
+         risk_score = VALUES(risk_score),
+         risk_level = VALUES(risk_level),
+         consequences = VALUES(consequences),
+         action_plan = VALUES(action_plan),
+         target_date = VALUES(target_date),
+         responsible_user_id = VALUES(responsible_user_id),
+         status = VALUES(status)`,
+      [
+        risk.riskCode, risk.assetName, risk.eventDescription, risk.probability, risk.impact,
+        score, riskLevelFor(score), risk.consequences, risk.actionPlan, risk.targetDate,
+        risk.responsibleCode, risk.status,
+      ],
+    )
+  }
+  logger.info(`Riesgos de demostracion listos: ${RISK_SEED.length}`)
 
   // Expedientes de demostracion (CASES del frontend), idempotentes.
   for (const c of DEMO_CASES) {

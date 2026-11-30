@@ -10,6 +10,7 @@ import {
   Lock,
   LogOut,
   Scroll,
+  ShieldAlert,
   ShieldCheck,
   UserCheck,
   Users,
@@ -26,6 +27,7 @@ const NAV_ITEMS = [
   { to: '/roles', label: 'Matriz de Permisos por Rol', icon: UserCheck, hint: 'Módulos y permisos' },
   { to: '/cases', label: 'Expedientes', icon: FileStack, hint: 'Juicios y documentos' },
   { to: '/audit', label: 'Auditoria', icon: Scroll, hint: 'Logs forenses en vivo' },
+  { to: '/risks', label: 'Análisis de Riesgos', icon: ShieldAlert, hint: 'Punto 15 · SIS-321' },
   { to: '/risk-assessment', label: 'ISO 27001', icon: ShieldCheck, hint: 'Riesgo y madurez' },
 ]
 
@@ -128,6 +130,7 @@ export default function Sidebar({ open, onClose, collapsed, onToggleCollapse }) 
     '/cases': ['CASES_READ'],
     '/roles': ['ROLES_MANAGE'],
     '/audit': ['SECURITY_LOGS_VIEW', 'AUDIT_VIEW'],
+    '/risks': ['RISK_ASSESS'],
     '/risk-assessment': ['RISK_ASSESS'],
   }
 

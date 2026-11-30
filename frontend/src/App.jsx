@@ -9,6 +9,7 @@ import UsersManagement from '@/pages/UsersManagement'
 import Cases from '@/pages/Cases'
 import Audit from '@/pages/Audit'
 import RiskAssessment from '@/pages/RiskAssessment'
+import RiskAnalysis from '@/pages/RiskAnalysis'
 import Profile from '@/pages/Profile'
 import { useAppStore } from '@/store/useAppStore'
 
@@ -62,6 +63,7 @@ export default function App() {
           <Route path="/cases" element={<Cases />} />
           <Route path="/audit" element={<Audit />} />
           <Route path="/risk-assessment" element={<RiskAssessment />} />
+          <Route path="/risks" element={<RiskAnalysis />} />
           <Route path="/profile" element={<Profile />} />
         </Route>
         <Route path="*" element={<Navigate to={session ? '/dashboard' : '/login'} replace />} />

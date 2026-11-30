@@ -73,6 +73,10 @@ const EVENT = {
   DOCUMENT_UPLOADED: { status: 'INFO', stream: 'activity' },
   DOCUMENT_DOWNLOADED: { status: 'INFO', stream: 'activity' },
   PROFILE_UPDATED: { status: 'INFO', stream: 'activity' },
+  // Analisis de riesgos (SIS-321, Punto 15)
+  RISK_CREATED: { status: 'INFO', stream: 'activity' },
+  RISK_UPDATED: { status: 'WARN', stream: 'activity' },
+  RISK_DELETED: { status: 'WARN', stream: 'activity' },
 }
 
 const SEVERITY_ORDER = { INFO: 0, WARN: 1, CRITICO: 2 }

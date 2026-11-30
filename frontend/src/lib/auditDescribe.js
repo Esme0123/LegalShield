@@ -23,6 +23,15 @@ const FIELD_LABELS = {
   user_code: 'código de usuario',
   firstName: 'nombre',
   lastName: 'apellido',
+  assetName: 'activo',
+  eventDescription: 'evento de riesgo',
+  probability: 'probabilidad',
+  impact: 'impacto',
+  riskScore: 'puntaje',
+  consequences: 'consecuencias',
+  actionPlan: 'plan de acción',
+  targetDate: 'fecha compromiso',
+  responsibleUserId: 'responsable',
 }
 
 const fieldList = (fields) =>
@@ -106,6 +115,11 @@ const BUILDERS = {
     d.effect === 'segun_rol'
       ? `Devolvió a ${t} a los permisos de su rol en ${d.permission}`
       : `${d.effect === 'revocado' ? 'Quitó' : 'Dio'} ${d.permission} solo a ${t}`,
+  RISK_CREATED: (d) =>
+    `Registró el riesgo ${d.riskCode}${d.assetName ? ` · ${d.assetName}` : ''} (${d.riskLevel ?? '-'} ${d.riskScore ?? '-'})`,
+  RISK_UPDATED: (d) => `Editó el riesgo ${d.riskCode}: ${fieldList(d.fields)}`,
+  RISK_DELETED: (d) =>
+    `Eliminó el riesgo ${d.riskCode}${d.assetName ? ` · ${d.assetName}` : ''}`,
 }
 
 /** Texto del usuario afectado: "juan.perez (LEG-2026-0411)". */

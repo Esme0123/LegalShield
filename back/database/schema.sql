@@ -251,6 +251,39 @@ CREATE TABLE IF NOT EXISTS user_notifications (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------------
+-- 7d. risk_assessments
+--     Analisis de riesgos SIS-321 (Punto 15). `risk_score` y `risk_level` se
+--     calculan en el servidor (probability * impact) y nunca se aceptan del
+--     cliente. Nivel: 1-4 BAJO · 5-9 MEDIO · 10-16 ALTO · 17-25 CRITICO.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS risk_assessments (
+  id                   INT AUTO_INCREMENT PRIMARY KEY,
+  risk_code            VARCHAR(20)  NOT NULL UNIQUE,
+  asset_name           VARCHAR(160) NOT NULL,
+  event_description    TEXT NOT NULL,
+  probability          INT NOT NULL,
+  impact               INT NOT NULL,
+  risk_score           INT NOT NULL,
+  risk_level           VARCHAR(20) NOT NULL,
+  consequences         TEXT NOT NULL,
+  action_plan          TEXT NOT NULL,
+  target_date          DATE NOT NULL,
+  responsible_user_id  INT NULL,
+  status               VARCHAR(30) NOT NULL DEFAULT 'IDENTIFICADO',
+  created_at           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_risk_responsible FOREIGN KEY (responsible_user_id) REFERENCES users(id) ON DELETE SET NULL,
+  CONSTRAINT chk_risk_probability CHECK (probability BETWEEN 1 AND 5),
+  CONSTRAINT chk_risk_impact      CHECK (impact BETWEEN 1 AND 5),
+  CONSTRAINT chk_risk_score       CHECK (risk_score BETWEEN 1 AND 25),
+  CONSTRAINT chk_risk_level       CHECK (risk_level IN ('BAJO', 'MEDIO', 'ALTO', 'CRÍTICO')),
+  CONSTRAINT chk_risk_status      CHECK (status IN ('IDENTIFICADO', 'EN_MITIGACION', 'MITIGADO', 'ACEPTADO')),
+  INDEX idx_risk_level (risk_level),
+  INDEX idx_risk_status (status),
+  INDEX idx_risk_responsible (responsible_user_id)
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------------
 -- Triggers: inmovilizan la bitacora (UPDATE y DELETE lanzan excepcion).
 -- Se crean solo si faltan: la bitacora nunca queda sin proteccion, ni siquiera
 -- durante una reimportacion (ISO 27001 A.8.15).
@@ -329,3 +362,30 @@ INSERT IGNORE INTO permissions (code, description) VALUES
   ('ROLES_MANAGE',  'Modificar la matriz de roles y permisos'),
   ('ACCOUNT_UNLOCK', 'Desbloquear cuentas inhabilitadas temporalmente'),
   ('SECURITY_LOGS_VIEW', 'Ver la bitacora de seguridad (eventos de acceso y control)');
+
+-- ---------------------------------------------------------------------------
+-- Seed de analisis de riesgos (Punto 15). En esta ruta no se siembran usuarios,
+-- por lo que el responsable queda NULL; `npm run init-db` lo enlaza a las cuentas.
+-- ---------------------------------------------------------------------------
+INSERT IGNORE INTO risk_assessments
+  (risk_code, asset_name, event_description, probability, impact, risk_score, risk_level,
+   consequences, action_plan, target_date, responsible_user_id, status)
+VALUES
+  ('RSK-2026-0001', 'Prueba documental privilegiada de expedientes',
+   'Fuga de prueba documental privilegiada por compromiso de una sesion de abogado',
+   3, 5, 15, 'ALTO',
+   'Divulgacion del secreto profesional, nulidad de la prueba y responsabilidad disciplinaria y penal.',
+   'MFA obligatorio, rotacion de sesiones, cifrado en reposo y revision trimestral de accesos a documentos privilegiados.',
+   '2026-12-31', NULL, 'EN_MITIGACION'),
+  ('RSK-2026-0002', 'Base de datos de plazos procesales',
+   'Indisponibilidad de la base de datos de plazos procesales por fallo del servidor o ransomware',
+   2, 5, 10, 'ALTO',
+   'Perdida de plazos, caducidad de acciones y perjuicio economico directo a los clientes.',
+   'Respaldo diario cifrado, replicacion, pruebas de restauracion mensuales y monitoreo de disponibilidad.',
+   '2026-10-15', NULL, 'IDENTIFICADO'),
+  ('RSK-2026-0003', 'Bitacora forense (security_logs / activity_logs)',
+   'Intento de manipulacion o borrado de la bitacora forense para ocultar accesos indebidos',
+   2, 4, 8, 'MEDIO',
+   'Perdida de evidencia, imposibilidad de no repudio y hallazgos criticos en auditoria.',
+   'Triggers de inmutabilidad, permisos minimos de escritura, envio de logs a almacenamiento WORM y alertas de integridad.',
+   '2026-11-30', NULL, 'MITIGADO');

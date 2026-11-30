@@ -290,6 +290,17 @@ export const casesApi = {
 }
 
 /* -------------------------------------------------------------------------- */
+/* RISKS (analisis de riesgos SIS-321, Punto 15)                               */
+/* -------------------------------------------------------------------------- */
+
+export const risksApi = {
+  list: (filters, options) => get(`/risks${qs(filters)}`, options),
+  create: (payload) => post('/risks', payload),
+  update: (id, payload) => put(`/risks/${id}`, payload),
+  remove: (id) => del(`/risks/${id}`),
+}
+
+/* -------------------------------------------------------------------------- */
 /* ROLES                                                                       */
 /* -------------------------------------------------------------------------- */
 

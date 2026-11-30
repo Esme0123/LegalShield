@@ -21,6 +21,7 @@ const usersRoutes = require('./routes/usersRoutes')
 const casesRoutes = require('./routes/casesRoutes')
 const rolesRoutes = require('./routes/rolesRoutes')
 const auditRoutes = require('./routes/auditRoutes')
+const riskRoutes = require('./routes/riskRoutes')
 
 const app = express()
 const API_PREFIX = process.env.API_PREFIX || '/api'
@@ -238,7 +239,7 @@ app.get(`${API_PREFIX}`, (_req, res) => {
   res.json({
     name: 'LegalShield API',
     version: '1.0.0',
-    docs: `${API_PREFIX}/auth, ${API_PREFIX}/users, ${API_PREFIX}/cases, ${API_PREFIX}/roles, ${API_PREFIX}/audit`,
+    docs: `${API_PREFIX}/auth, ${API_PREFIX}/users, ${API_PREFIX}/cases, ${API_PREFIX}/roles, ${API_PREFIX}/audit, ${API_PREFIX}/risks`,
   })
 })
 
@@ -251,6 +252,7 @@ app.use(`${API_PREFIX}/users`, usersRoutes)
 app.use(`${API_PREFIX}/cases`, casesRoutes)
 app.use(`${API_PREFIX}/roles`, rolesRoutes)
 app.use(`${API_PREFIX}/audit`, auditRoutes)
+app.use(`${API_PREFIX}/risks`, riskRoutes)
 
 // Auditoria global: se monta despues de las rutas para observar el status final.
 app.use(auditMiddleware)
