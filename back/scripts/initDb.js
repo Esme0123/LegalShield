@@ -149,6 +149,8 @@ const TABLES = [
      created_at         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
      updated_at         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
      archived_at        DATETIME,
+     approved_at        DATETIME,
+     approved_by        VARCHAR(20),
      CONSTRAINT fk_cases_lawyer FOREIGN KEY (assigned_lawyer_id) REFERENCES users(id) ON DELETE SET NULL,
      CONSTRAINT fk_cases_assistant FOREIGN KEY (assistant_id) REFERENCES users(id) ON DELETE SET NULL,
      CONSTRAINT fk_cases_client FOREIGN KEY (client_user_id) REFERENCES users(id) ON DELETE SET NULL,
@@ -178,9 +180,13 @@ const TABLES = [
      file_path      VARCHAR(255),
      size_bytes     INT,
      uploaded_by    VARCHAR(20),
+     review_status  VARCHAR(20)  NOT NULL DEFAULT 'pendiente',
+     reviewed_at    DATETIME,
+     reviewed_by    VARCHAR(20),
      created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
      CONSTRAINT fk_docs_case FOREIGN KEY (case_id) REFERENCES legal_cases(id) ON DELETE CASCADE,
      CONSTRAINT chk_doc_classification CHECK (classification IN ('Publica', 'Uso interno', 'Restringida', 'Confidencial')),
+     CONSTRAINT chk_doc_review CHECK (review_status IN ('pendiente', 'revisado')),
      CONSTRAINT chk_doc_pages CHECK (page_count >= 1),
      INDEX idx_docs_case (case_id),
      INDEX idx_docs_privileged (case_id, is_privileged)
@@ -302,11 +308,12 @@ const ROLES = [
 ]
 
 const PERMISSIONS = [
-  // Catalogo atomico (22) replicando PERMISSIONS del frontend (seed.js).
+  // Catalogo atomico (23) replicando PERMISSIONS del frontend (seed.js).
   ['CASES_CREATE', 'Crear expedientes'],
   ['CASES_READ', 'Leer expedientes'],
   ['CASES_WRITE', 'Editar expedientes'],
   ['CASES_ARCHIVE', 'Archivar expedientes'],
+  ['CASES_APPROVE', 'Aprobar expedientes y revisar prueba documental'],
   ['CASES_READ_ALL', 'Ver y operar todos los expedientes del despacho (alcance transversal)'],
   ['DOCS_REVEAL', 'Revelar documentos restringidos'],
   ['DOCS_DOWNLOAD', 'Descargar documentos'],
@@ -871,12 +878,26 @@ async function main() {
     }
   }
 
+  // Aprobacion del expediente (CASE_APPROVED) con sello de tiempo y actor.
+  for (const [column, ddl] of [
+    ['approved_at', 'DATETIME NULL AFTER archived_at'],
+    ['approved_by', 'VARCHAR(20) NULL AFTER approved_at'],
+  ]) {
+    if (!(await columnExists('legal_cases', column))) {
+      await run(`ALTER TABLE legal_cases ADD COLUMN ${column} ${ddl}`)
+      logger.info(`Columna agregada: legal_cases.${column}`)
+    }
+  }
+
   // Prueba documental subida por los abogados: el archivo vive en disco
   // (back/storage/documents) y la fila guarda su ruta, tamano y autor.
   for (const [column, ddl] of [
     ['file_path', 'VARCHAR(255) NULL AFTER content'],
     ['size_bytes', 'INT NULL AFTER file_path'],
     ['uploaded_by', 'VARCHAR(20) NULL AFTER size_bytes'],
+    ['review_status', "VARCHAR(20) NOT NULL DEFAULT 'pendiente' AFTER uploaded_by"],
+    ['reviewed_at', 'DATETIME NULL AFTER review_status'],
+    ['reviewed_by', 'VARCHAR(20) NULL AFTER reviewed_at'],
   ]) {
     if (!(await columnExists('case_documents', column))) {
       await run(`ALTER TABLE case_documents ADD COLUMN ${column} ${ddl}`)

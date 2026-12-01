@@ -32,6 +32,10 @@ const FIELD_LABELS = {
   actionPlan: 'plan de acción',
   targetDate: 'fecha compromiso',
   responsibleUserId: 'responsable',
+  caseNumber: 'expediente',
+  documentCode: 'documento',
+  approvedAt: 'sello de aprobación',
+  reviewedAt: 'sello de revisión',
 }
 
 const fieldList = (fields) =>
@@ -107,6 +111,9 @@ const BUILDERS = {
   CASE_PROGRESS_UPDATED: (d) =>
     `Cambió el avance de ${d.caseNumber}: ${d.previousProgress}% → ${d.progress}%`,
   CASE_ARCHIVED: (d) => `Archivó el expediente${d.caseNumber ? ` ${d.caseNumber}` : ` #${d.caseId}`}`,
+  CASE_APPROVED: (d) => `Aprobó el expediente ${d.caseNumber}${d.approvedAt ? ` · sello ${d.approvedAt}` : ''}`,
+  DOCUMENT_REVIEWED: (d) =>
+    `Marcó como revisado ${d.documentCode ?? 'un documento'} de ${d.caseNumber}${d.reviewedAt ? ` · sello ${d.reviewedAt}` : ''}`,
   DOCUMENT_REVEALED: (d) => `Reveló ${d.documentCode ?? 'un documento'} de ${d.caseNumber}`,
   DOCUMENT_UPLOADED: (d) =>
     `Subió «${d.filename}» (${d.classification ?? 'Publica'}) a ${d.caseNumber} como ${d.documentCode}`,

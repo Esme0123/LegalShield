@@ -23,7 +23,7 @@ const bcrypt = require('bcryptjs')
 const { one, rows, query, withTransaction } = require('../config/db')
 const { record } = require('../services/auditService')
 const { notifyUser, NOTICE } = require('../services/notificationService')
-const { badRequest, conflict, notFound, unprocessable, tooManyRequests } = require('../utils/errors')
+const { badRequest, conflict, forbidden, notFound, unprocessable, tooManyRequests } = require('../utils/errors')
 const {
   generateOtp,
   hashOtp,
@@ -138,16 +138,21 @@ async function listUsers(req, res) {
 async function createUser(req, res) {
   const { firstName, lastName, email, role, firm, department, phone, password } = req.body ?? {}
 
-  const missing = ['firstName', 'lastName', 'email', 'role'].filter((f) => !String(req.body?.[f] ?? '').trim())
+  const missing = ['firstName', 'lastName', 'email'].filter((f) => !String(req.body?.[f] ?? '').trim())
   if (missing.length > 0) throw badRequest('Campos obligatorios incompletos', { missing })
+
+  // Minimo privilegio por defecto: sin rol explicito la cuenta nace como cliente.
+  // El rol OSI no se crea por API para impedir escalamiento de privilegios.
+  const roleCode = String(role ?? '').trim().toLowerCase() || 'cliente'
+  if (roleCode === 'osi') {
+    throw forbidden('No se puede crear una cuenta con rol OSI desde la API')
+  }
 
   const cleanEmail = sanitizeEmail(email)
   if (!cleanEmail) throw unprocessable('Correo institucional invalido')
 
-  const roleRow = await one('SELECT id, code FROM roles WHERE code = ?', [
-    String(role).trim().toLowerCase(),
-  ])
-  if (!roleRow) throw unprocessable('El rol solicitado no existe en el catalogo', { role })
+  const roleRow = await one('SELECT id, code FROM roles WHERE code = ?', [roleCode])
+  if (!roleRow) throw unprocessable('El rol solicitado no existe en el catalogo', { role: roleCode })
 
   const existingEmail = await one('SELECT user_code FROM users WHERE email = ?', [cleanEmail])
   if (existingEmail) throw conflict(`El correo ya esta registrado como ${existingEmail.user_code}`)

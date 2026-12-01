@@ -17,13 +17,14 @@ INSERT IGNORE INTO roles (code, name, description) VALUES
   ('cliente',    'Cliente',    'Acceso externo limitado al seguimiento de su propio expediente.');
 
 -- ---------------------------------------------------------------------------
--- Permisos atomicos (22 permisos, alineados con PERMISSIONS del frontend)
+-- Permisos atomicos (23 permisos, alineados con PERMISSIONS del frontend)
 -- ---------------------------------------------------------------------------
 INSERT IGNORE INTO permissions (code, description) VALUES
   ('CASES_CREATE',  'Crear expedientes'),
   ('CASES_READ',    'Leer expedientes'),
   ('CASES_WRITE',   'Editar expedientes'),
   ('CASES_ARCHIVE', 'Archivar expedientes'),
+  ('CASES_APPROVE', 'Aprobar expedientes y revisar prueba documental'),
   ('CASES_READ_ALL', 'Ver y operar todos los expedientes del despacho (alcance transversal)'),
   ('DOCS_REVEAL',   'Revelar documentos restringidos'),
   ('DOCS_DOWNLOAD', 'Descargar documentos'),
@@ -59,11 +60,11 @@ WHERE (r.code = 'osi' AND p.code IN (
   'SECURITY_LOGS_VIEW', 'AUDIT_VIEW', 'LOGS_VIEW', 'LOGS_EXPORT', 'RISK_ASSESS'
 ))
    OR (r.code = 'socio' AND p.code IN (
-  'CASES_CREATE', 'CASES_READ', 'CASES_WRITE', 'CASES_ARCHIVE', 'CASES_READ_ALL', 'DOCS_REVEAL',
+  'CASES_CREATE', 'CASES_READ', 'CASES_WRITE', 'CASES_ARCHIVE', 'CASES_APPROVE', 'CASES_READ_ALL', 'DOCS_REVEAL',
   'DOCS_DOWNLOAD', 'DOCS_UPLOAD', 'LOGS_VIEW', 'AUDIT_RECEIPT'
 ))
    OR (r.code = 'abogado' AND p.code IN (
-  'CASES_CREATE', 'CASES_READ', 'CASES_WRITE', 'DOCS_REVEAL', 'DOCS_UPLOAD', 'DOCS_DOWNLOAD', 'LOGS_VIEW',
+  'CASES_CREATE', 'CASES_READ', 'CASES_WRITE', 'CASES_APPROVE', 'DOCS_REVEAL', 'DOCS_UPLOAD', 'DOCS_DOWNLOAD', 'LOGS_VIEW',
   'AUDIT_RECEIPT'
 ))
    OR (r.code = 'asistente' AND p.code IN (
@@ -83,11 +84,11 @@ DELETE rp FROM role_permissions rp
      'SECURITY_LOGS_VIEW', 'AUDIT_VIEW', 'LOGS_VIEW', 'LOGS_EXPORT', 'RISK_ASSESS'
    ))
    OR (r.code = 'socio' AND p.code IN (
-     'CASES_CREATE', 'CASES_READ', 'CASES_WRITE', 'CASES_ARCHIVE', 'CASES_READ_ALL', 'DOCS_REVEAL',
+     'CASES_CREATE', 'CASES_READ', 'CASES_WRITE', 'CASES_ARCHIVE', 'CASES_APPROVE', 'CASES_READ_ALL', 'DOCS_REVEAL',
      'DOCS_DOWNLOAD', 'DOCS_UPLOAD', 'LOGS_VIEW', 'AUDIT_RECEIPT'
    ))
    OR (r.code = 'abogado' AND p.code IN (
-     'CASES_CREATE', 'CASES_READ', 'CASES_WRITE', 'DOCS_REVEAL', 'DOCS_UPLOAD', 'DOCS_DOWNLOAD', 'LOGS_VIEW',
+     'CASES_CREATE', 'CASES_READ', 'CASES_WRITE', 'CASES_APPROVE', 'DOCS_REVEAL', 'DOCS_UPLOAD', 'DOCS_DOWNLOAD', 'LOGS_VIEW',
      'AUDIT_RECEIPT'
    ))
    OR (r.code = 'asistente' AND p.code IN ('CASES_READ', 'CASES_WRITE', 'DOCS_UPLOAD', 'DOCS_DOWNLOAD', 'AUDIT_RECEIPT'))

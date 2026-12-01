@@ -31,6 +31,8 @@ router.post(
   asyncHandler(controller.uploadDocument),
 )
 router.get('/:id/documents/:docId/file', checkPermission('DOCS_DOWNLOAD'), asyncHandler(controller.downloadDocument))
+router.patch('/:id/documents/:docId/review', checkPermission('CASES_APPROVE'), asyncHandler(controller.reviewDocument))
+router.patch('/:id/approve', checkPermission('CASES_APPROVE'), asyncHandler(controller.approveCase))
 router.put('/:id', checkPermission('CASES_WRITE'), asyncHandler(controller.updateCase))
 router.delete('/:id', checkPermission('CASES_ARCHIVE'), asyncHandler(controller.archiveCase))
 

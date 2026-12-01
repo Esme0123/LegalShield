@@ -144,6 +144,8 @@ const apiCaseToCase = (row) => ({
   assistant: row.assistantName ? `${row.assistantName} · ${row.assistantUserCode}` : null,
   clientUser: row.clientUserName ? `${row.clientUserName} · ${row.clientUserCode}` : null,
   privileged: row.isPrivileged,
+  approvedAt: row.approvedAt ?? null,
+  approvedBy: row.approvedBy ?? null,
   docs: [],
   documentCount: Number(row.documentCount ?? 0),
   publicDocumentCount: Number(row.publicDocumentCount ?? 0),
@@ -165,6 +167,9 @@ const apiDocumentToDoc = (row) => ({
   hasFile: Boolean(row.hasFile),
   sizeBytes: row.sizeBytes ? Number(row.sizeBytes) : null,
   uploadedBy: row.uploadedBy ?? null,
+  reviewStatus: row.reviewStatus ?? 'pendiente',
+  reviewedAt: row.reviewedAt ?? null,
+  reviewedBy: row.reviewedBy ?? null,
 })
 
 /** Lee un File del navegador como base64 (sin el prefijo data:). */
@@ -859,6 +864,50 @@ export const useAppStore = create((set, get) => ({
       }))
       throw error
     }
+  },
+
+  /** Aprueba el expediente y deja CASE_APPROVED en activity_logs. */
+  approveCase: async (caseId) => {
+    const target = get().cases.find((c) => c.id === caseId)
+    if (!target?.dbId) throw new Error('No se pudo identificar el expediente en el servidor')
+
+    const data = await casesApi.approveCase(target.dbId)
+    const updated = apiCaseToCase(data.case)
+    set((s) => ({
+      cases: s.cases.map((c) =>
+        c.dbId === target.dbId
+          ? { ...c, approvedAt: updated.approvedAt, approvedBy: updated.approvedBy }
+          : c,
+      ),
+    }))
+    if (get().hasPermission('LOGS_VIEW')) await get().loadActivityLogs()
+    return updated
+  },
+
+  /** Marca un documento como revisado y deja DOCUMENT_REVIEWED en activity_logs. */
+  reviewCaseDocument: async (caseDbId, docDbId) => {
+    const data = await casesApi.reviewDocument(caseDbId, docDbId)
+    set((s) => ({
+      cases: s.cases.map((c) =>
+        c.dbId === caseDbId
+          ? {
+              ...c,
+              docs: c.docs.map((doc) =>
+                doc.dbId === docDbId
+                  ? {
+                      ...doc,
+                      reviewStatus: 'revisado',
+                      reviewedAt: data.document?.reviewedAt ?? new Date().toISOString(),
+                      reviewedBy: data.document?.reviewedBy ?? get().session?.userId ?? null,
+                    }
+                  : doc,
+              ),
+            }
+          : c,
+      ),
+    }))
+    if (get().hasPermission('LOGS_VIEW')) await get().loadActivityLogs()
+    return data
   },
 
   /** Carga los expedientes respetando el alcance por ambito del servidor. */

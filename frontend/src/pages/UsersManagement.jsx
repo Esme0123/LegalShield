@@ -72,7 +72,7 @@ function UserModal({ mode, user, onClose, onSecret }) {
     firstName: user?.firstName ?? '',
     lastName: user?.lastName ?? '',
     email: user?.email ?? '',
-    role: user?.role ?? 'abogado',
+    role: user?.role ?? 'cliente',
     department: user?.department ?? 'La Paz',
     phone: user?.phone ?? '',
     password: '',
@@ -88,6 +88,11 @@ function UserModal({ mode, user, onClose, onSecret }) {
   )
   // En edicion el User ID es el ya asignado: la identidad no se recompone.
   const isEdit = mode === 'edit'
+  // Minimo privilegio: OSI solo se conserva al editar una cuenta existente.
+  const roleOptions = useMemo(
+    () => (isEdit ? roles : roles.filter((r) => r.code !== 'osi')),
+    [roles, isEdit],
+  )
   const preview = isEdit ? user?.username : previewUsername(form.firstName, form.lastName, usedNames)
   const emailOk = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(form.email.trim())
 
@@ -230,7 +235,7 @@ function UserModal({ mode, user, onClose, onSecret }) {
             <label className="block">
               <span className="ls-label">Rol asignado</span>
               <select value={form.role} onChange={set('role')} className="ls-input">
-                {roles.map((r) => (
+                {roleOptions.map((r) => (
                   <option key={r.code} value={r.code}>
                     {r.name}
                   </option>

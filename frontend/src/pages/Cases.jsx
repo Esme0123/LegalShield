@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   Archive,
+  CheckCircle2,
   Download,
   Eye,
   EyeOff,
@@ -403,6 +404,8 @@ function NewCaseModal({ onClose, onCreated }) {
 export default function Cases() {
   const cases = useAppStore((s) => s.cases)
   const archiveCase = useAppStore((s) => s.archiveCase)
+  const approveCase = useAppStore((s) => s.approveCase)
+  const reviewCaseDocument = useAppStore((s) => s.reviewCaseDocument)
   const loadCases = useAppStore((s) => s.loadCases)
   const loadCaseDocuments = useAppStore((s) => s.loadCaseDocuments)
   const updateCaseProgress = useAppStore((s) => s.updateCaseProgress)
@@ -418,11 +421,14 @@ export default function Cases() {
   const [crumpling, setCrumpling] = useState(null)
   const [progressDraft, setProgressDraft] = useState(0)
   const [savingProgress, setSavingProgress] = useState(false)
+  const [approving, setApproving] = useState(false)
+  const [reviewingDocId, setReviewingDocId] = useState(null)
   const [creating, setCreating] = useState(false)
 
   const canRead = hasPermission('CASES_READ')
   const canCreate = hasPermission('CASES_CREATE')
   const canArchive = hasPermission('CASES_ARCHIVE')
+  const canApprove = hasPermission('CASES_APPROVE')
   const canWrite = hasPermission('CASES_WRITE')
   const canRevealDocs = hasPermission('DOCS_REVEAL')
   const canUploadDocs = hasPermission('DOCS_UPLOAD')
@@ -494,6 +500,42 @@ export default function Cases() {
       toast.danger('No se pudo guardar el avance', error.message)
     } finally {
       setSavingProgress(false)
+    }
+  }
+
+  const handleApproveCase = async () => {
+    if (!selected) return
+    if (!canApprove) {
+      toast.danger('Acceso denegado', 'No dispone del permiso CASES_APPROVE para aprobar expedientes.')
+      return
+    }
+    setApproving(true)
+    try {
+      await approveCase(selected.id)
+      toast.mint(
+        'Expediente aprobado',
+        `${selected.id} · aprobación con sello de tiempo registrada en activity_logs`,
+      )
+    } catch (error) {
+      toast.danger('No se pudo aprobar el expediente', error.message)
+    } finally {
+      setApproving(false)
+    }
+  }
+
+  const handleReviewDocument = async (doc) => {
+    if (!selected) return
+    setReviewingDocId(doc.id)
+    try {
+      await reviewCaseDocument(selected.dbId, doc.dbId)
+      toast.mint(
+        'Documento revisado',
+        `${doc.id} · revisión registrada en activity_logs`,
+      )
+    } catch (error) {
+      toast.danger('No se pudo marcar el documento como revisado', error.message)
+    } finally {
+      setReviewingDocId(null)
     }
   }
 
@@ -698,10 +740,27 @@ export default function Cases() {
                     {selected.client} · {selected.court}
                   </p>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <Badge tone="info">{selected.matter}</Badge>
                   <Badge tone="accent">{selected.stage}</Badge>
                   {selected.privileged && <Badge tone="pastel">Asesoria juridica</Badge>}
+                  {selected.approvedAt ? (
+                    <Badge tone="pastel">
+                      <CheckCircle2 className="h-3 w-3" /> Aprobado
+                    </Badge>
+                  ) : (
+                    canApprove && (
+                      <button
+                        type="button"
+                        onClick={handleApproveCase}
+                        disabled={approving || selected.status === 'archivado'}
+                        className="ls-btn-primary text-[11px] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        {approving ? 'Aprobando…' : 'Aprobar Expediente'}
+                      </button>
+                    )
+                  )}
                 </div>
               </div>
 
@@ -715,6 +774,12 @@ export default function Cases() {
                     v: selected.deadline ? formatDateTime(`${selected.deadline}T12:00:00`).date : 'Sin plazo',
                   },
                   { k: 'Avance', v: `${selected.progress}%` },
+                  {
+                    k: 'Aprobación',
+                    v: selected.approvedAt
+                      ? `${formatDateTime(selected.approvedAt).full} · ${selected.approvedBy ?? 'sin actor'}`
+                      : 'Pendiente',
+                  },
                 ].map((s) => (
                   <div key={s.k} className="ls-panel">
                     <p className="font-mono text-[9.5px] uppercase tracking-[0.16em] text-muted">{s.k}</p>
@@ -796,6 +861,26 @@ export default function Cases() {
                           </span>
                         </div>
                         <DocumentPreview doc={doc} />
+                        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                          {doc.reviewStatus === 'revisado' ? (
+                            <Badge tone="pastel">
+                              <CheckCircle2 className="h-3 w-3" /> Revisado
+                            </Badge>
+                          ) : (
+                            <Badge tone="warn">Pendiente de revisión</Badge>
+                          )}
+                          {canApprove && doc.reviewStatus !== 'revisado' && (
+                            <button
+                              type="button"
+                              onClick={() => handleReviewDocument(doc)}
+                              disabled={reviewingDocId === doc.id}
+                              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-line/60 px-2 py-1 text-[10px] text-ink/80 hover:border-accent/60 hover:text-accent disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              <CheckCircle2 className="h-3 w-3" />
+                              {reviewingDocId === doc.id ? 'Marcando…' : 'Marcar como Revisado'}
+                            </button>
+                          )}
+                        </div>
                         {doc.hasFile && (
                           <div className="mt-1.5 flex items-center justify-between gap-2 font-mono text-[9.5px] text-muted">
                             <span className="truncate">

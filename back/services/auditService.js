@@ -69,6 +69,8 @@ const EVENT = {
   CASE_UPDATED: { status: 'WARN', stream: 'activity' },
   CASE_PROGRESS_UPDATED: { status: 'INFO', stream: 'activity' },
   CASE_ARCHIVED: { status: 'WARN', stream: 'activity' },
+  CASE_APPROVED: { status: 'INFO', stream: 'activity' },
+  DOCUMENT_REVIEWED: { status: 'INFO', stream: 'activity' },
   DOCUMENT_REVEALED: { status: 'WARN', stream: 'activity' },
   DOCUMENT_UPLOADED: { status: 'INFO', stream: 'activity' },
   DOCUMENT_DOWNLOADED: { status: 'INFO', stream: 'activity' },

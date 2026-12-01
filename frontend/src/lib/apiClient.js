@@ -282,6 +282,8 @@ export const casesApi = {
   assignees: () => get('/cases/assignees'),
   update: (id, payload) => put(`/cases/${id}`, payload),
   archiveCase: (id) => del(`/cases/${id}`),
+  approveCase: (id) => patch(`/cases/${id}/approve`),
+  reviewDocument: (id, docId) => patch(`/cases/${id}/documents/${docId}/review`),
   documents: (id) => get(`/cases/${id}/documents`),
   revealDocument: (id, payload) => post(`/cases/${id}/documents/reveal`, payload),
   /** { filename, data (base64), classification, isPrivileged } */

@@ -35,6 +35,7 @@ const SELECT_CASE = `
          c.risk_level AS "riskLevel", c.progress, c.deadline,
          c.is_privileged AS "isPrivileged",
          c.created_at AS "createdAt", c.updated_at AS "updatedAt", c.archived_at AS "archivedAt",
+         c.approved_at AS "approvedAt", c.approved_by AS "approvedBy",
          u.user_code AS "ownerUserCode", u.username AS "ownerName",
          a.user_code AS "assistantUserCode", a.username AS "assistantName",
          cl.user_code AS "clientUserCode", cl.username AS "clientUserName",
@@ -384,6 +385,51 @@ async function archiveCase(req, res) {
 }
 
 /* -------------------------------------------------------------------------- */
+/* PATCH /api/cases/:id/approve                                                */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Aprobacion del expediente por el socio o el abogado titular. Ademas de
+ * sellar `approved_at`/`approved_by` en legal_cases, deja el evento
+ * CASE_APPROVED en activity_logs con el codigo y el sello de tiempo.
+ */
+async function approveCase(req, res) {
+  const { params, scope } = findOneOr404(req)
+  const existing = await one(
+    'SELECT id, case_number, assigned_lawyer_id, assistant_id, client_user_id, status FROM legal_cases WHERE id = ?',
+    params,
+  )
+  if (!existing) throw notFound(`No existe el expediente con id ${params[0]}`)
+  if (!canOperate(scope, existing)) {
+    throw forbidden('Solo el socio o el abogado del expediente pueden aprobarlo')
+  }
+  if (existing.status === 'archivado') throw badRequest('El expediente esta archivado: no admite aprobacion')
+
+  await query(
+    'UPDATE legal_cases SET approved_at = NOW(), approved_by = ?, updated_at = NOW() WHERE id = ?',
+    [req.user.user_code, existing.id],
+  )
+
+  const stamp = await one(
+    'SELECT approved_at AS "approvedAt", approved_by AS "approvedBy" FROM legal_cases WHERE id = ?',
+    [existing.id],
+  )
+
+  await record('CASE_APPROVED', {
+    userCode: req.user.user_code,
+    req,
+    details: {
+      caseNumber: existing.case_number,
+      approvedAt: stamp?.approvedAt ?? new Date().toISOString(),
+      approvedBy: stamp?.approvedBy ?? req.user.user_code,
+    },
+  })
+
+  const detail = await one(`${SELECT_CASE} WHERE c.id = ?`, [existing.id])
+  res.json({ message: 'Expediente aprobado', case: detail })
+}
+
+/* -------------------------------------------------------------------------- */
 /* GET /api/cases/:id/documents                                                */
 /* -------------------------------------------------------------------------- */
 
@@ -394,6 +440,7 @@ async function listDocuments(req, res) {
     `SELECT id, document_code AS "documentCode", filename AS "name", classification,
             is_privileged AS "isPrivileged", mime_type AS "mimeType",
             page_count AS "pages", checksum, created_at AS "createdAt",
+            review_status AS "reviewStatus", reviewed_at AS "reviewedAt", reviewed_by AS "reviewedBy",
             file_path IS NOT NULL AS "hasFile", size_bytes AS "sizeBytes", uploaded_by AS "uploadedBy"
        FROM case_documents
       WHERE case_id = ? ${documentVisibility(req.user)}
@@ -460,6 +507,62 @@ async function revealDocument(req, res) {
     documentCount: Number(countRow.total),
     justification: justification || 'sin justificacion',
     document: { ...document, isPrivileged: Boolean(document.isPrivileged) },
+  })
+}
+
+/* -------------------------------------------------------------------------- */
+/* PATCH /api/cases/:id/documents/:docId/review                                */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Marca la prueba documental como revisada por el socio o el abogado. El sello
+ * queda en case_documents y el evento DOCUMENT_REVIEWED en activity_logs.
+ */
+async function reviewDocument(req, res) {
+  const target = await findScopedCase(req)
+  const documentId = Number(req.params.docId)
+  if (!Number.isInteger(documentId) || documentId < 1) {
+    throw badRequest('El id del documento debe ser un entero positivo')
+  }
+
+  const document = await one(
+    `SELECT id, document_code AS "documentCode", review_status AS "reviewStatus"
+       FROM case_documents
+      WHERE id = ? AND case_id = ?`,
+    [documentId, target.id],
+  )
+  if (!document) throw notFound(`No existe el documento ${documentId} en el expediente ${target.caseNumber}`)
+
+  await query(
+    "UPDATE case_documents SET review_status = 'revisado', reviewed_at = NOW(), reviewed_by = ? WHERE id = ?",
+    [req.user.user_code, documentId],
+  )
+
+  const stamp = await one(
+    'SELECT reviewed_at AS "reviewedAt", reviewed_by AS "reviewedBy" FROM case_documents WHERE id = ?',
+    [documentId],
+  )
+
+  await record('DOCUMENT_REVIEWED', {
+    userCode: req.user.user_code,
+    req,
+    details: {
+      caseNumber: target.caseNumber,
+      documentCode: document.documentCode,
+      reviewedAt: stamp?.reviewedAt ?? new Date().toISOString(),
+      reviewedBy: stamp?.reviewedBy ?? req.user.user_code,
+    },
+  })
+
+  res.json({
+    message: 'Documento marcado como revisado',
+    caseId: target.caseNumber,
+    document: {
+      ...document,
+      reviewStatus: 'revisado',
+      reviewedAt: stamp?.reviewedAt ?? new Date().toISOString(),
+      reviewedBy: stamp?.reviewedBy ?? req.user.user_code,
+    },
   })
 }
 
@@ -653,8 +756,10 @@ module.exports = {
   createCase,
   updateCase,
   archiveCase,
+  approveCase,
   listDocuments,
   revealDocument,
+  reviewDocument,
   uploadDocument,
   downloadDocument,
   listAssignees,
