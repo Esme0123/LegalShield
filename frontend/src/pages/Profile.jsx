@@ -203,7 +203,7 @@ function PersonalDataForm({ user, onSave }) {
         </button>
         {dirty ? (
           <span className="font-mono text-[10.5px] text-warn">
-            cambios sin firmar · se registra el evento PROFILE_UPDATED
+            cambios sin guardar · se registrarán en la auditoría
           </span>
         ) : (
           <span className="font-mono text-[10.5px] text-muted">ficha sincronizada con el directorio</span>
@@ -462,7 +462,7 @@ export default function Profile() {
   const handleSave = async (payload) => {
     try {
       await updateProfile(payload)
-      toast.mint('Ficha actualizada', `${user.userId} · evento PROFILE_UPDATED sellado en auditoria`)
+      toast.mint('Ficha actualizada correctamente', 'Sus datos personales se guardaron.')
     } catch (error) {
       // Con la clave inicial pendiente la ficha queda vetada: se orienta, no se alarma.
       if (error?.passwordChangeRequired) {
@@ -477,8 +477,8 @@ export default function Profile() {
     const result = await changePassword({ current: currentPass, next: nextPass })
     if (result.ok) {
       toast.mint(
-        'Contrasena rotada',
-        `Historial actualizado (${user.passwordHistory?.length ?? 0}/${PASSWORD_HISTORY_LIMIT}) · evento PASSWORD_CHANGED`,
+        'Contraseña actualizada correctamente',
+        `Su nueva clave se guardó. Historial de seguridad: ${user.passwordHistory?.length ?? 0}/${PASSWORD_HISTORY_LIMIT}.`,
       )
       // Con must_change_password ya en false, el Dashboard queda habilitado.
       if (user.mustChangePassword) navigate('/dashboard', { replace: true })
@@ -533,9 +533,8 @@ export default function Profile() {
 
       <p className="flex items-start gap-2 text-[11.5px] leading-snug text-muted">
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
-        Cada accion de esta vista escribe un evento con actor, objetivo y sello horario: los cambios de
-        ficha como <span className="font-mono text-info">PROFILE_UPDATED</span> y las rotaciones de clave
-        como <span className="font-mono text-info">PASSWORD_CHANGED</span> con severidad critica.
+        Cada acción de esta vista queda registrada con actor, objetivo y sello horario para la
+        auditoría de seguridad del despacho.
       </p>
 
       <AnimatePresence>

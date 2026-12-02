@@ -242,7 +242,7 @@ export default function Sidebar({ open, onClose, collapsed, onToggleCollapse }) 
                 type="button"
                 onClick={() => {
                   logout()
-                  toast.info('Sesion cerrada', 'Token revocado · ver Logs de Auditoria')
+                  toast.info('Sesión cerrada correctamente', 'Su sesión se cerró de forma segura.')
                 }}
                 className="rounded-md p-1.5 text-muted transition hover:bg-danger/15 hover:text-danger"
                 aria-label="Cerrar sesion"

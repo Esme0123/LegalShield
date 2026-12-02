@@ -19,7 +19,11 @@ router.get('/events', checkPermission('SECURITY_LOGS_VIEW'), asyncHandler(contro
 router.get('/health', checkPermission('SECURITY_LOGS_VIEW'), asyncHandler(controller.auditHealth))
 
 // Bitacora de actividad: acciones de negocio. LOGS_VIEW la muestra en el panel;
-// AUDIT_VIEW abre la seccion Auditoria con la actividad de todo el despacho.
-router.get('/activity', checkAnyPermission(['LOGS_VIEW', 'AUDIT_VIEW']), asyncHandler(controller.listActivityLogs))
+// AUDIT_VIEW abre la seccion Auditoria y SECURITY_LOGS_VIEW cubre al OSI.
+router.get(
+  '/activity',
+  checkAnyPermission(['LOGS_VIEW', 'AUDIT_VIEW', 'SECURITY_LOGS_VIEW']),
+  asyncHandler(controller.listActivityLogs),
+)
 
 module.exports = router

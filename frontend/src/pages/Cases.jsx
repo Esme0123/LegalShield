@@ -58,7 +58,7 @@ function DocumentPreview({ doc }) {
         )}
       </div>
       <p className="mt-2 font-mono text-[8.5px] opacity-70">
-        Clasificacion: {doc.classification} · sello SHA-256 pendiente de firma
+        Clasificación: {doc.classification} · documento pendiente de firma
       </p>
     </div>
   )
@@ -70,6 +70,12 @@ const DOC_CLASSIFICATIONS = ['Publica', 'Uso interno', 'Restringida', 'Confidenc
 
 const formatSize = (bytes) =>
   bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`
+
+/** Sello legible de aprobación: DD/MM/AAAA HH:mm (sin segundos ni ISO crudo). */
+const formatApprovalStamp = (iso) => {
+  const { date, time } = formatDateTime(iso)
+  return date === '-' ? '-' : `${date} ${time.slice(0, 5)}`
+}
 
 /**
  * Subida de prueba documental. Quien no puede ver documentos confidenciales
@@ -106,7 +112,7 @@ function DocumentUploader({ caseItem, canConfidential }) {
     setBusy(true)
     try {
       const doc = await uploadCaseDocument(caseItem.dbId, file, { classification, isPrivileged })
-      toast.mint('Documento subido', `${doc.documentCode} · ${doc.name} agregado a ${caseItem.id}`)
+      toast.mint('Documento subido con éxito', `${doc.name} se agregó al expediente ${caseItem.id}.`)
       reset()
     } catch (error) {
       toast.danger('No se pudo subir el documento', error.message)
@@ -433,6 +439,11 @@ export default function Cases() {
   const canRevealDocs = hasPermission('DOCS_REVEAL')
   const canUploadDocs = hasPermission('DOCS_UPLOAD')
   const canDownloadDocs = hasPermission('DOCS_DOWNLOAD')
+  // La bitácora operativa solo se expone a OSI y Socio. Abogado, Asistente y
+  // Cliente siguen generando trazabilidad en el backend, pero sin ver el panel.
+  const canViewActivityLogs =
+    ['osi', 'socio'].includes(session?.role) &&
+    (hasPermission('LOGS_VIEW') || hasPermission('SECURITY_LOGS_VIEW'))
   const downloadCaseDocument = useAppStore((s) => s.downloadCaseDocument)
 
   const onDownload = async (caseItem, doc) => {
@@ -446,8 +457,8 @@ export default function Cases() {
   useEffect(() => {
     if (!canRead) return
     loadCases()
-    loadActivityLogs()
-  }, [canRead, loadCases, loadActivityLogs])
+    if (canViewActivityLogs) loadActivityLogs()
+  }, [canRead, canViewActivityLogs, loadCases, loadActivityLogs])
 
   const selected = cases.find((c) => c.id === selectedId) ?? cases[0]
 
@@ -475,7 +486,7 @@ export default function Cases() {
       if (selectedId === id) setSelectedId(null)
       toast.mint(
         'Expediente archivado',
-        `${id} · ${target?.title ?? 'Expediente'} arrugado y sellado con integridad`,
+        `${id} · ${target?.title ?? 'Expediente'} archivado correctamente.`,
       )
     } catch (error) {
       await loadCases({ status: 'abierto,en_tramite,suspendido' })
@@ -491,10 +502,7 @@ export default function Cases() {
     try {
       const saved = await updateCaseProgress(selected.id, progressDraft)
       setProgressDraft(saved)
-      toast.mint(
-        'Avance actualizado',
-        `${selected.id} · ${saved}% registrado en activity_logs`,
-      )
+      toast.mint('Avance guardado correctamente', `${selected.id} · ${saved}% completado.`)
     } catch (error) {
       setProgressDraft(selected.progress)
       toast.danger('No se pudo guardar el avance', error.message)
@@ -506,16 +514,13 @@ export default function Cases() {
   const handleApproveCase = async () => {
     if (!selected) return
     if (!canApprove) {
-      toast.danger('Acceso denegado', 'No dispone del permiso CASES_APPROVE para aprobar expedientes.')
+      toast.danger('Acceso denegado', 'No dispone de autorización para aprobar expedientes.')
       return
     }
     setApproving(true)
     try {
       await approveCase(selected.id)
-      toast.mint(
-        'Expediente aprobado',
-        `${selected.id} · aprobación con sello de tiempo registrada en activity_logs`,
-      )
+      toast.mint(`Expediente ${selected.id} aprobado y registrado correctamente.`)
     } catch (error) {
       toast.danger('No se pudo aprobar el expediente', error.message)
     } finally {
@@ -528,10 +533,7 @@ export default function Cases() {
     setReviewingDocId(doc.id)
     try {
       await reviewCaseDocument(selected.dbId, doc.dbId)
-      toast.mint(
-        'Documento revisado',
-        `${doc.id} · revisión registrada en activity_logs`,
-      )
+      toast.mint('Documento revisado', `${doc.name ?? doc.id} marcado como revisado.`)
     } catch (error) {
       toast.danger('No se pudo marcar el documento como revisado', error.message)
     } finally {
@@ -543,8 +545,8 @@ export default function Cases() {
     try {
       const data = await revealDocument(docId, meta)
       toast.info(
-        'Documento revelado',
-        `${docId} · ${data.justification} · justificacion registrada en activity_logs`,
+        'Acceso confidencial autorizado',
+        `${docId} · Justificación: ${data.justification}`,
         ShieldCheck,
       )
     } catch (error) {
@@ -569,10 +571,10 @@ export default function Cases() {
     return (
       <div className="ls-card grid place-items-center gap-2 p-12 text-center">
         <Lock className="h-8 w-8 text-danger" />
-        <p className="font-display text-sm font-bold">Acceso denegado · CASES_READ requerido</p>
+        <p className="font-display text-sm font-bold">Acceso denegado</p>
         <p className="max-w-sm text-[12px] text-muted">
-          Los expedientes están protegidos por secreto profesional. El Oficial de Seguridad administra
-          el sistema, pero no accede al contenido de los casos.
+          Su rol no tiene acceso al módulo de expedientes. Los casos están protegidos por secreto
+          profesional y solo el equipo asignado puede consultarlos.
         </p>
       </div>
     )
@@ -777,7 +779,7 @@ export default function Cases() {
                   {
                     k: 'Aprobación',
                     v: selected.approvedAt
-                      ? `${formatDateTime(selected.approvedAt).full} · ${selected.approvedBy ?? 'sin actor'}`
+                      ? `${formatApprovalStamp(selected.approvedAt)} · ${selected.approvedBy ?? 'sin actor'}`
                       : 'Pendiente',
                   },
                 ].map((s) => (
@@ -921,7 +923,7 @@ export default function Cases() {
                         onReveal={onReveal}
                         onConceal={(id) => {
                           concealDocument(id)
-                          toast.info('Documento re-cubierto', `${id} vuelve a estado restringido`)
+                          toast.info('Documento protegido nuevamente', `${id} volvió a estado restringido.`)
                         }}
                       >
                         {card}
@@ -949,35 +951,37 @@ export default function Cases() {
             </motion.div>
           )}
         </AnimatePresence>
-        <div className="ls-card p-4">
-          <SectionTitle
-            icon={FileText}
-            title="Actividad de expedientes"
-            subtitle="Ultimas acciones de negocio registradas en activity_logs"
-          />
-          <ul className="divide-y divide-line/25">
-            {activityLogs.slice(0, 6).map((l) => {
-              const ts = formatDateTime(l.ts)
-              return (
-                <li key={l.id} className="flex items-start gap-3 py-2.5">
-                  <span
-                    className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
-                      l.severity === 'critico' ? 'bg-danger' : l.severity === 'warn' ? 'bg-accent' : 'bg-info'
-                    }`}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-2">
-                      <span className="font-mono text-[10.5px] font-bold text-info">{l.type}</span>
-                      <span className="font-mono text-[9.5px] text-muted">{ts.date} {ts.time}</span>
-                    </p>
-                    <p className="text-[12px] leading-snug text-ink/90">{l.message}</p>
-                  </div>
-                </li>
-              )
-            })}
-            {activityLogs.length === 0 && <p className="py-3 text-[12px] text-muted">Sin actividad registrada</p>}
-          </ul>
-        </div>
+        {canViewActivityLogs && (
+          <div className="ls-card p-4">
+            <SectionTitle
+              icon={FileText}
+              title="Actividad de expedientes"
+              subtitle="Últimos movimientos registrados en los expedientes"
+            />
+            <ul className="divide-y divide-line/25">
+              {activityLogs.slice(0, 6).map((l) => {
+                const ts = formatDateTime(l.ts)
+                return (
+                  <li key={l.id} className="flex items-start gap-3 py-2.5">
+                    <span
+                      className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                        l.severity === 'critico' ? 'bg-danger' : l.severity === 'warn' ? 'bg-accent' : 'bg-info'
+                      }`}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="flex items-center gap-2">
+                        <span className="font-mono text-[10.5px] font-bold text-info">{l.type}</span>
+                        <span className="font-mono text-[9.5px] text-muted">{ts.date} {ts.time}</span>
+                      </p>
+                      <p className="text-[12px] leading-snug text-ink/90">{l.message}</p>
+                    </div>
+                  </li>
+                )
+              })}
+              {activityLogs.length === 0 && <p className="py-3 text-[12px] text-muted">Sin actividad registrada</p>}
+            </ul>
+          </div>
+        )}
       </div>
 
       <AnimatePresence>

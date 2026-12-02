@@ -57,7 +57,7 @@ const POLICIES = [
     icon: BadgeCheck,
     title: 'Marco de cumplimiento',
     value: 'ISO/IEC 27001',
-    detail: 'Trazabilidad inmutable con triggers en security_logs y evaluación continua de riesgos.',
+    detail: 'Trazabilidad inmutable y evaluación continua de riesgos.',
   },
 ]
 

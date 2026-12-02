@@ -856,7 +856,7 @@ export const useAppStore = create((set, get) => ({
 
   /** Bitacora de ACTIVIDAD (acciones de negocio del despacho). */
   loadActivityLogs: async (filters = {}) => {
-    if (!get().hasPermission('LOGS_VIEW')) {
+    if (!get().hasAnyPermission(['LOGS_VIEW', 'SECURITY_LOGS_VIEW'])) {
       set({ activityLogs: [] })
       return 0
     }
