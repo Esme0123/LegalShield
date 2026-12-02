@@ -85,6 +85,7 @@ CREATE TABLE IF NOT EXISTS users (
   deactivated_at      DATETIME,
   password_updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   must_change_password BOOLEAN NOT NULL DEFAULT FALSE,
+  pending_role_review BOOLEAN NOT NULL DEFAULT FALSE,
   unlock_token        CHAR(64),
   unlock_token_expires_at DATETIME,
   unlock_token_used   BOOLEAN NOT NULL DEFAULT FALSE,
@@ -98,7 +99,8 @@ CREATE TABLE IF NOT EXISTS users (
   CONSTRAINT fk_users_role FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE RESTRICT,
   CONSTRAINT chk_failed_attempts CHECK (failed_attempts >= 0),
   INDEX idx_users_role (role_id),
-  INDEX idx_users_active (is_active)
+  INDEX idx_users_active (is_active),
+  INDEX idx_users_pending_review (pending_role_review)
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------------

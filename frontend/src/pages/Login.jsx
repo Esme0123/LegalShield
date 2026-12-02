@@ -24,6 +24,7 @@ import { validateUserId } from '@/lib/security'
 import { cn } from '@/lib/cn'
 import CaptchaChallenge from '@/components/auth/CaptchaChallenge'
 import PasswordResetPanel from '@/components/auth/PasswordResetPanel'
+import RegisterModal from '@/components/auth/RegisterModal'
 
 const SIGNAL_STEPS = ['Analisis de User ID…', 'Verificacion de politica…', 'MFA · passkey', 'Emision de sesion']
 
@@ -107,6 +108,7 @@ export default function Login() {
   const [otpCode, setOtpCode] = useState('')
   const [verifyingOtp, setVerifyingOtp] = useState(false)
   const [showReset, setShowReset] = useState(false)
+  const [showRegister, setShowRegister] = useState(false)
 
   const locked = Boolean(lockedUntil) && now < lockedUntil
   const idCheck = useMemo(() => validateUserId(userId), [userId])
@@ -586,6 +588,17 @@ export default function Login() {
                   />
                 )}
               </AnimatePresence>
+
+              <div className="mt-2 border-t border-line/30 pt-3 text-center">
+                <span className="text-[11.5px] text-muted">¿No tienes cuenta? </span>
+                <button
+                  type="button"
+                  onClick={() => setShowRegister(true)}
+                  className="text-[11.5px] font-semibold text-accent transition hover:text-ok"
+                >
+                  Crear cuenta
+                </button>
+              </div>
             </div>
           </div>
         </motion.section>
@@ -595,6 +608,7 @@ export default function Login() {
         {suspendedUser && (
           <SuspendedAccountModal userId={suspendedUser} onClose={() => setSuspendedUser(null)} />
         )}
+        {showRegister && <RegisterModal onClose={() => setShowRegister(false)} />}
       </AnimatePresence>
     </div>
   )

@@ -326,6 +326,7 @@ export const rolesApi = {
 
 export const usersApi = {
   list: (params, options) => get(`/users${qs(params)}`, options),
+  pendingReview: () => get('/users/pending-review'),
   create: (payload) => post('/users', payload),
   update: (id, payload) => put(`/users/${id}`, payload),
   status: (id, payload) => patch(`/users/${id}/status`, payload),

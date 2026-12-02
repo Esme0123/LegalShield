@@ -41,7 +41,13 @@ export default function App() {
   // de origen; una vez restaurada se vuelve a ella. `from` viaja en el estado interno
   // del router (no en la URL) y solo se acepta si es una ruta interna distinta de /login.
   const from = location.state?.from
-  const afterLogin = typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') && from !== '/login' ? from : '/dashboard'
+  // La clave inicial pendiente manda siempre a /profile: ninguna ruta de origen
+  // puede saltarse el cambio obligatorio.
+  const afterLogin = session?.mustChangePassword
+    ? '/profile'
+    : typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') && from !== '/login'
+      ? from
+      : '/dashboard'
 
   return (
     <>
@@ -49,7 +55,7 @@ export default function App() {
       <GlowCursor />
       <Routes>
         <Route path="/login" element={session ? <Navigate to={afterLogin} replace /> : <Login />} />
-        {/* El alta de cuentas es exclusiva del OSI: no hay auto-registro. */}
+        {/* El auto-registro vive como modal en /login: el rol nunca lo elige el cliente. */}
         <Route path="/register" element={<Navigate to="/login" replace />} />
         <Route
           element={
@@ -68,7 +74,15 @@ export default function App() {
           <Route path="/risks" element={<RiskAnalysis />} />
           <Route path="/profile" element={<Profile />} />
         </Route>
-        <Route path="*" element={<Navigate to={session ? '/dashboard' : '/login'} replace />} />
+        <Route
+          path="*"
+          element={
+            <Navigate
+              to={!session ? '/login' : session.mustChangePassword ? '/profile' : '/dashboard'}
+              replace
+            />
+          }
+        />
       </Routes>
     </>
   )

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   AlertTriangle,
@@ -241,9 +242,9 @@ function PasswordModule({ user, mustChange, onChange }) {
       {mustChange ? (
         <div className="mt-5 flex items-start gap-3 rounded-xl border border-warn/50 bg-warn/10 p-4">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warn" />
-          <p className="text-[12px] leading-snug text-ink/80">
-            Su contraseña fue asignada por el Oficial de Seguridad. Por secreto profesional debe
-            reemplazarla ahora; el resto del sistema permanecerá bloqueado hasta entonces.
+          <p className="text-[12.5px] font-semibold leading-snug text-ink">
+            ⚠️ Cambio de contraseña obligatorio: Puedes acceder a los demás módulos del sistema
+            únicamente cuando cambies tu contraseña inicial.
           </p>
         </div>
       ) : null}
@@ -444,6 +445,7 @@ function ReuseBlockedModal({ info, onClose }) {
 }
 
 export default function Profile() {
+  const navigate = useNavigate()
   const [reuseInfo, setReuseInfo] = useState(null)
   const session = useAppStore((s) => s.session)
   const profile = useAppStore((s) => s.profile)
@@ -478,6 +480,8 @@ export default function Profile() {
         'Contrasena rotada',
         `Historial actualizado (${user.passwordHistory?.length ?? 0}/${PASSWORD_HISTORY_LIMIT}) · evento PASSWORD_CHANGED`,
       )
+      // Con must_change_password ya en false, el Dashboard queda habilitado.
+      if (user.mustChangePassword) navigate('/dashboard', { replace: true })
       return result
     }
     if (result.reason === 'reused') {
@@ -512,6 +516,16 @@ export default function Profile() {
           </Badge>
         }
       />
+
+      {session?.mustChangePassword ? (
+        <div className="flex items-start gap-3 rounded-xl border border-warn/60 bg-warn/10 p-4 shadow-[0_0_30px_-14px_rgb(var(--ls-warn)/0.8)]">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-warn" />
+          <p className="text-[13px] font-semibold leading-snug text-ink">
+            ⚠️ Cambio de contraseña obligatorio: Puedes acceder a los demás módulos del sistema
+            únicamente cuando cambies tu contraseña inicial.
+          </p>
+        </div>
+      ) : null}
 
       <IdentityCard user={user} />
       <PersonalDataForm user={user} onSave={handleSave} />

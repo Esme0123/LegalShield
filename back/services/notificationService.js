@@ -46,6 +46,11 @@ const NOTICE = {
     title: 'Cuenta reactivada por el OSI',
     message: `Su cuenta fue reactivada el ${stamp()} por el Oficial de Seguridad. Su contrasena no fue modificada. Si no reconoce esta accion, reporte un incidente inmediatamente.`,
   }),
+  NEW_USER_PENDING_ROLE: ({ username, userCode }) => ({
+    type: 'NEW_USER_PENDING_ROLE',
+    title: 'Nuevo usuario registrado pendiente de rol',
+    message: `El usuario ${username} (${userCode}) se auto-registro el ${stamp()} y tiene el rol de minimo privilegio (Cliente). Asignele su rol definitivo en Usuarios.`,
+  }),
 }
 
 /** `client` opcional: permite insertar dentro de una transaccion existente. */

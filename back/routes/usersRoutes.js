@@ -14,6 +14,12 @@ const router = Router()
 router.use(authenticate)
 
 router.get('/', checkAnyPermission(['USERS_READ', 'USERS_MANAGE']), asyncHandler(controller.listUsers))
+// Auto-registrados con rol base pendientes de asignacion por el OSI.
+router.get(
+  '/pending-review',
+  checkAnyPermission(['USERS_READ', 'USERS_MANAGE']),
+  asyncHandler(controller.listPendingReview),
+)
 router.post(
   '/',
   checkAnyPermission(['USERS_CREATE', 'USERS_MANAGE']),

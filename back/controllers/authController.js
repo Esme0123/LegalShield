@@ -25,9 +25,14 @@ const {
   normalizeUsernameLogin,
   normalizeLoginIdentifier,
   sanitizeEmail,
+  generateUserCode,
+  buildUsername,
+  findAvailableUsername,
 } = require('../utils/identity')
 
 const BCRYPT_ROUNDS = Number(process.env.BCRYPT_ROUNDS || 12)
+/** Despacho por defecto de toda cuenta auto-registrada. */
+const DEFAULT_FIRM = process.env.FIRM_NAME || 'LegalShield Bufetes'
 const MAX_FAILED_ATTEMPTS = Number(process.env.MAX_FAILED_ATTEMPTS || 3)
 /**
  * Bloqueo progresivo (backoff, NIST 800-63B 5.2.2): el 1.er bloqueo dura
@@ -186,23 +191,115 @@ async function invalidateUnlockToken(userId, expectedHash) {
 /* -------------------------------------------------------------------------- */
 
 /**
- * Registro publico deshabilitado (menor privilegio, ISO 27001 A.5.16 / A.5.18):
- * el alta de cuentas es exclusiva del Oficial de Seguridad via POST /api/users,
- * que asigna el rol y una clave inicial de cambio obligatorio. Un auto-registro
- * permitiria a cualquiera crear una cuenta con rol privilegiado (p. ej. socio)
- * sin intervencion del OSI. No se escribe nada en users ni se consume el
- * correlativo del User ID; solo queda la evidencia del intento en security_logs.
+ * Registro publico con seguridad por defecto (ISO 27001 A.5.16 / A.5.18):
+ * el cliente solo aporta sus datos personales y la clave. El servidor ignora
+ * cualquier intento de fijar `role`/`role_id`, asigna el rol de menor privilegio
+ * (`cliente`) y marca la cuenta como pendiente de revision por el OSI. El User ID
+ * (nombre.apellido) y el codigo LEG-AAAA-NNNN los emite el servidor.
  */
-async function register(req, _res) {
-  const details = { ip: getClientIp(req), path: req.originalUrl }
-  // Solo datos de contexto saneados: nunca la contrasena ni el cuerpo completo.
-  const requestedEmail = sanitizeEmail(req.body?.email)
-  if (requestedEmail && requestedEmail.length <= 254) details.requestedEmail = requestedEmail
-  const requestedRole = String(req.body?.role ?? '').trim().toLowerCase()
-  if (/^[a-z_]{1,32}$/.test(requestedRole)) details.requestedRole = requestedRole
+async function register(req, res) {
+  const body = req.body ?? {}
+  const { firstName, lastName, email, password, confirmPassword } = body
 
-  record('REGISTRATION_BLOCKED', { userCode: null, req, details })
-  throw forbidden('El alta de cuentas la realiza el Oficial de Seguridad de la Información')
+  const missing = ['firstName', 'lastName', 'email', 'password'].filter(
+    (field) => !String(body[field] ?? '').trim(),
+  )
+  if (missing.length > 0) throw badRequest('Campos obligatorios incompletos', { missing })
+
+  const cleanEmail = sanitizeEmail(email)
+  if (!cleanEmail) throw unprocessable('Correo electronico invalido')
+
+  if (typeof password !== 'string' || password.length === 0) {
+    throw badRequest('La contrasena es obligatoria')
+  }
+  if (confirmPassword !== undefined && password !== confirmPassword) {
+    throw unprocessable('La confirmacion no coincide con la contrasena')
+  }
+
+  // Politica 9.3: 12 caracteres, mayuscula, minuscula, digito y simbolo.
+  const policy = evaluatePassword(password)
+  if (!policy.valid) {
+    throw unprocessable('La contrasena no cumple la politica de seguridad', {
+      failed: policy.failed,
+      rules: policy.rules.map(({ id, label }) => ({ id, label })),
+    })
+  }
+
+  const baseUsername = buildUsername(firstName, lastName)
+  if (!baseUsername) throw unprocessable('Nombre y apellido deben contener letras')
+
+  const existingEmail = await one('SELECT user_code FROM users WHERE email = ?', [cleanEmail])
+  if (existingEmail) throw conflict('El correo ya esta registrado')
+
+  // Solo se asigna el rol de menor privilegio. El rol del cuerpo se ignora y
+  // solo se conserva como evidencia del intento en la bitacora.
+  const roleRow = await one("SELECT id, code, name FROM roles WHERE code = 'cliente'")
+  if (!roleRow) throw unprocessable('El rol de minimo privilegio no existe en el catalogo')
+
+  const requestedRole = String(body.role ?? body.role_id ?? '').trim().toLowerCase()
+  const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS)
+
+  const created = await withTransaction(async (client) => {
+    const userCode = await generateUserCode(client)
+    const username = await findAvailableUsername(client, baseUsername)
+
+    const { insertId } = await client.query(
+      `INSERT INTO users
+         (user_code, username, email, password_hash, role_id, firm, department, phone,
+          password_updated_at, must_change_password, pending_role_review, status)
+       VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, now(), FALSE, TRUE, 'ACTIVE')`,
+      [userCode, username, cleanEmail, passwordHash, roleRow.id, DEFAULT_FIRM],
+    )
+
+    await client.query('INSERT INTO password_history (user_id, password_hash) VALUES (?, ?)', [
+      insertId,
+      passwordHash,
+    ])
+
+    // Aviso interno a cada Oficial de Seguridad: hay una cuenta que requiere
+    // asignacion de rol definitivo.
+    const { rows: osiUsers } = await client.query(
+      `SELECT u.id
+         FROM users u JOIN roles r ON r.id = u.role_id
+        WHERE r.code = 'osi' AND u.is_active = TRUE`,
+    )
+    for (const officer of osiUsers) {
+      await notifyUser(
+        officer.id,
+        NOTICE.NEW_USER_PENDING_ROLE({ username, userCode }),
+        client,
+      )
+    }
+
+    return { id: insertId, userCode, username }
+  })
+
+  record('SELF_REGISTERED', {
+    userCode: created.userCode,
+    req,
+    details: {
+      username: created.username,
+      email: cleanEmail,
+      assignedRole: roleRow.code,
+      pendingRoleReview: true,
+      requestedRoleIgnored: /^[a-z_]{1,32}$/.test(requestedRole) ? requestedRole : null,
+      ip: getClientIp(req),
+    },
+  })
+
+  res.status(201).json({
+    message:
+      'Cuenta creada con acceso basico. El Oficial de Seguridad revisara su rol definitivo.',
+    user: {
+      id: created.id,
+      userCode: created.userCode,
+      username: created.username,
+      email: cleanEmail,
+      role: roleRow.code,
+      roleLabel: roleRow.name,
+      pendingRoleReview: true,
+    },
+  })
 }
 
 /* -------------------------------------------------------------------------- */

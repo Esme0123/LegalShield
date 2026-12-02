@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { motion } from 'framer-motion'
+import { AnimatePresence, motion } from 'framer-motion'
 import {
   Activity,
   AlertTriangle,
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import AeroShards from '@/components/reactbits/AeroShards'
 import FolderFloat from '@/components/reactbits/FolderFloat'
+import OsiAlertModal from '@/components/OsiAlertModal'
 import ConnectionError from '@/components/ui/ConnectionError'
 import { Badge, Progress, RiskBadge, SectionTitle, StatCard } from '@/components/ui/primitives'
 import { useAppStore } from '@/store/useAppStore'
@@ -72,6 +73,8 @@ export default function Dashboard() {
   const loadCases = useAppStore((s) => s.loadCases)
   const loadActivityLogs = useAppStore((s) => s.loadActivityLogs)
   const loadMatrix = useAppStore((s) => s.loadMatrix)
+  const loadPendingUsers = useAppStore((s) => s.loadPendingUsers)
+  const markPendingRoleNotificationsRead = useAppStore((s) => s.markPendingRoleNotificationsRead)
   const hasAnyPermission = useAppStore((s) => s.hasAnyPermission)
   const canViewRbac = hasAnyPermission(['ROLES_MANAGE'])
 
@@ -83,12 +86,68 @@ export default function Dashboard() {
   const [stats, setStats] = useState(initialStats)
   const [recent, setRecent] = useState([])
   const [recentLoading, setRecentLoading] = useState(true)
+  const [osiAlertUsers, setOsiAlertUsers] = useState([])
+  const [osiAlertOpen, setOsiAlertOpen] = useState(false)
 
   useEffect(() => {
     loadCases()
     loadActivityLogs()
     if (canViewRbac) loadMatrix()
   }, [loadCases, loadActivityLogs, loadMatrix, canViewRbac])
+
+  // Alerta de seguridad del OSI: auto-registros con rol base pendientes.
+  useEffect(() => {
+    if (!isOsi) return undefined
+    let active = true
+
+    const readCodes = (storage, key) => {
+      try {
+        const parsed = JSON.parse(storage.getItem(key) ?? '[]')
+        return Array.isArray(parsed) ? parsed : []
+      } catch {
+        return []
+      }
+    }
+
+    loadPendingUsers().then((list) => {
+      if (!active || !list.length) return
+      const seen = new Set(readCodes(window.localStorage, 'legalshield.osiAlertSeen'))
+      const later = new Set(readCodes(window.sessionStorage, 'legalshield.osiAlertLater'))
+      const fresh = list.filter((u) => !seen.has(u.userCode) && !later.has(u.userCode))
+      if (fresh.length > 0) {
+        setOsiAlertUsers(fresh)
+        setOsiAlertOpen(true)
+      }
+    })
+
+    return () => {
+      active = false
+    }
+  }, [isOsi, loadPendingUsers])
+
+  const rememberCodes = (storage, key, codes) => {
+    try {
+      const current = new Set(JSON.parse(storage.getItem(key) ?? '[]'))
+      codes.forEach((code) => current.add(code))
+      storage.setItem(key, JSON.stringify([...current]))
+    } catch {
+      /* almacenamiento no disponible */
+    }
+  }
+
+  const assignPendingRole = () => {
+    const codes = osiAlertUsers.map((u) => u.userCode)
+    rememberCodes(window.localStorage, 'legalshield.osiAlertSeen', codes)
+    markPendingRoleNotificationsRead().catch(() => {})
+    setOsiAlertOpen(false)
+    navigate('/users')
+  }
+
+  const reviewPendingLater = () => {
+    const codes = osiAlertUsers.map((u) => u.userCode)
+    rememberCodes(window.sessionStorage, 'legalshield.osiAlertLater', codes)
+    setOsiAlertOpen(false)
+  }
 
   /** KPIs de seguridad del OSI, consultados en paralelo contra la API. */
   const loadSecurityStats = useCallback(async () => {
@@ -488,6 +547,16 @@ export default function Dashboard() {
           </div>
         )}
       </section>
+
+      <AnimatePresence>
+        {osiAlertOpen && (
+          <OsiAlertModal
+            users={osiAlertUsers}
+            onAssign={assignPendingRole}
+            onLater={reviewPendingLater}
+          />
+        )}
+      </AnimatePresence>
     </div>
   )
 }

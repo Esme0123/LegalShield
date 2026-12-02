@@ -118,6 +118,7 @@ const apiUserToAdminUser = (row) => {
     // MySQL entrega 0/1: como numero, `cond && user.isLocked && ...` pintaba un "0" suelto.
     isActive: Boolean(row.isActive),
     isLocked: Boolean(row.isLocked),
+    pendingRoleReview: Boolean(row.pendingRoleReview),
     failedAttempts: row.failedAttempts,
     lockedAt: row.lockedAt,
     lockedUntil: row.lockedUntil,
@@ -246,6 +247,7 @@ const initialState = () => ({
   apiError: isApiEnabled() ? null : 'API REST deshabilitada por configuracion (VITE_API_ENABLED=false)',
   directory: [],
   users: [],
+  pendingUsers: [],
   rbac: {},
   // Roles y permisos tal como los devuelve GET /api/roles/matrix (fuente de la pantalla de roles).
   rbacRoles: [],
@@ -384,6 +386,31 @@ export const useAppStore = create((set, get) => ({
   },
 
   /**
+   * Auto-registro publico. El backend ignora cualquier rol enviado y asigna
+   * siempre el minimo privilegio (`cliente`), dejando la cuenta pendiente de
+   * revision por el OSI. No inicia sesion: devuelve el User ID generado.
+   */
+  registerAccount: async ({ firstName, lastName, email, password, confirmPassword }) => {
+    try {
+      const data = await authApi.register({
+        firstName,
+        lastName,
+        email,
+        password,
+        confirmPassword,
+      })
+      ok(set)
+      return { ok: true, user: data.user, message: data.message }
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 0) {
+        noteApiFailure(set, error, 'register')
+        return { ok: false, reason: CONNECTION_ERROR }
+      }
+      return { ok: false, reason: error.message ?? 'No se pudo crear la cuenta' }
+    }
+  },
+
+  /**
    * Reconsulta en el servidor el bloqueo temporal de un User ID. Permite que
    * `Login.jsx`, tras un F5, retome la cuenta regresiva sin reiniciarla.
    */
@@ -481,6 +508,38 @@ export const useAppStore = create((set, get) => ({
     }
   },
 
+  /**
+   * Cuentas auto-registradas pendientes de rol definitivo. Solo el OSI la
+   * consulta; alimenta el modal de alerta del Dashboard.
+   */
+  loadPendingUsers: async () => {
+    if (get().session?.role !== 'osi') {
+      set({ pendingUsers: [] })
+      return []
+    }
+    try {
+      const data = await usersApi.pendingReview()
+      const list = (data.users ?? []).map(apiUserToAdminUser)
+      set({ pendingUsers: list })
+      ok(set)
+      return list
+    } catch (error) {
+      noteApiFailure(set, error, 'pending-users')
+      return []
+    }
+  },
+
+  /**
+   * Marca como leidos los avisos NEW_USER_PENDING_ROLE del OSI. Se usa cuando
+   * acepta la alerta y va a asignar el rol.
+   */
+  markPendingRoleNotificationsRead: async () => {
+    const targets = get().notifications.filter(
+      (n) => !n.isRead && n.type === 'NEW_USER_PENDING_ROLE',
+    )
+    await Promise.allSettled(targets.map((n) => get().markNotificationRead(n.id)))
+  },
+
   /** Alta granular (USERS_CREATE): User ID nombre.apellido emitido por el backend. */
   createUserAdmin: async ({ firstName, lastName, email, role, firm, department, phone, password }) => {
     const data = await usersApi.create({ firstName, lastName, email, role, firm, department, phone, password })
@@ -494,7 +553,12 @@ export const useAppStore = create((set, get) => ({
   updateUserAdmin: async (id, payload) => {
     const data = await usersApi.update(id, payload)
     const updated = apiUserToAdminUser(data.user)
-    set((s) => ({ users: s.users.map((u) => (u.id === id ? updated : u)) }))
+    set((s) => ({
+      users: s.users.map((u) => (u.id === id ? updated : u)),
+      pendingUsers: updated.pendingRoleReview
+        ? s.pendingUsers.map((u) => (u.id === id ? updated : u))
+        : s.pendingUsers.filter((u) => u.id !== id),
+    }))
     ok(set)
     return updated
   },
@@ -646,7 +710,7 @@ export const useAppStore = create((set, get) => ({
       /* el cierre local no depende de la respuesta del servidor */
     }
     clearTokens()
-    set({ session: null, profile: null, directory: [], notifications: [], unreadNotifications: 0, users: [], logs: [], activityLogs: [], cases: [] })
+    set({ session: null, profile: null, directory: [], notifications: [], unreadNotifications: 0, users: [], pendingUsers: [], logs: [], activityLogs: [], cases: [] })
   },
 
   /* -------------------------------- RBAC --------------------------------- */
@@ -1108,6 +1172,7 @@ export const useAppStore = create((set, get) => ({
       state.hasPermission('LOGS_VIEW') ? state.loadActivityLogs() : Promise.resolve(),
       state.hasAnyPermission(['ROLES_MANAGE']) ? state.loadMatrix() : Promise.resolve(),
       state.hasAnyPermission(['USERS_READ', 'USERS_MANAGE']) ? state.loadUsers() : Promise.resolve(),
+      state.session?.role === 'osi' ? state.loadPendingUsers() : Promise.resolve(),
     ])
   },
 }))

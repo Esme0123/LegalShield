@@ -56,7 +56,7 @@ const SELECT_USER = `
          u.failed_attempts AS "failedAttempts", u.is_locked AS "isLocked",
          u.status, u.locked_at AS "lockedAt", u.locked_until AS "lockedUntil",
          TIMESTAMPDIFF(SECOND, NOW(), u.locked_until) AS "remainingSeconds",
-         u.is_active AS "isActive",
+         u.is_active AS "isActive", u.pending_role_review AS "pendingRoleReview",
          u.created_at AS "createdAt", u.updated_at AS "updatedAt",
          r.code AS role, r.name AS "roleLabel"
     FROM users u
@@ -81,6 +81,7 @@ function userPayload(row) {
     isLocked: row.isLocked,
     status: row.status,
     isActive: row.isActive,
+    pendingRoleReview: Boolean(row.pendingRoleReview),
     lockedAt: row.lockedAt,
     lockedUntil: row.lockedUntil,
     remainingSeconds: Math.max(0, Number(row.remainingSeconds ?? 0)),
@@ -129,6 +130,28 @@ async function listUsers(req, res) {
   )
 
   res.json({ total: result.length, limit, offset, users: result.map(userPayload) })
+}
+
+/* -------------------------------------------------------------------------- */
+/* GET /api/users/pending-review                                               */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Cuentas auto-registradas que aun conservan el rol de minimo privilegio.
+ * El OSI las revisa para asignar el rol definitivo; la alerta del Dashboard se
+ * alimenta de esta lista.
+ */
+async function listPendingReview(_req, res) {
+  const result = await rows(
+    `${SELECT_USER}
+      WHERE u.pending_role_review = TRUE
+        AND u.is_active = TRUE
+        AND r.code = 'cliente'
+      ORDER BY u.created_at DESC, u.id DESC
+      LIMIT 50`,
+  )
+
+  res.json({ total: result.length, users: result.map(userPayload) })
 }
 
 /* -------------------------------------------------------------------------- */
@@ -269,6 +292,9 @@ async function updateUser(req, res) {
       if (!roleRow) throw unprocessable('El rol solicitado no existe en el catalogo', { role: body.role })
       values.push(body.role.trim().toLowerCase())
       sets.push('role_id = (SELECT id FROM roles WHERE code = ?)')
+      // Al asignar rol desde el ABM el OSI cierra la revision pendiente del
+      // auto-registro: la cuenta deja de aparecer en la alerta del Dashboard.
+      sets.push('pending_role_review = FALSE')
     }
 
     for (const key of ['firm', 'department', 'phone']) {
@@ -496,4 +522,13 @@ async function generateResetToken(req, res) {
   })
 }
 
-module.exports = { listUsers, createUser, updateUser, setUserStatus, unlockUser, generateUnlockToken, generateResetToken }
+module.exports = {
+  listUsers,
+  listPendingReview,
+  createUser,
+  updateUser,
+  setUserStatus,
+  unlockUser,
+  generateUnlockToken,
+  generateResetToken,
+}

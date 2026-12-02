@@ -90,6 +90,7 @@ const TABLES = [
      deactivated_at      DATETIME,
      password_updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
      must_change_password BOOLEAN NOT NULL DEFAULT FALSE,
+     pending_role_review BOOLEAN NOT NULL DEFAULT FALSE,
      unlock_token        CHAR(64),
      unlock_token_expires_at DATETIME,
      unlock_token_used   BOOLEAN NOT NULL DEFAULT FALSE,
@@ -103,7 +104,8 @@ const TABLES = [
      CONSTRAINT fk_users_role FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE RESTRICT,
      CONSTRAINT chk_failed_attempts CHECK (failed_attempts >= 0),
      INDEX idx_users_role (role_id),
-     INDEX idx_users_active (is_active)
+     INDEX idx_users_active (is_active),
+     INDEX idx_users_pending_review (pending_role_review)
    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
   // 3.5 password_history
@@ -856,6 +858,16 @@ async function main() {
   if (!(await columnExists('users', 'must_change_password'))) {
     await run('ALTER TABLE users ADD COLUMN must_change_password BOOLEAN NOT NULL DEFAULT FALSE AFTER password_updated_at')
     logger.info('Columna agregada: users.must_change_password')
+  }
+  // Auto-registro con minimo privilegio: la cuenta nace como cliente y queda
+  // marcada para que el OSI le asigne el rol definitivo.
+  if (!(await columnExists('users', 'pending_role_review'))) {
+    await run('ALTER TABLE users ADD COLUMN pending_role_review BOOLEAN NOT NULL DEFAULT FALSE AFTER must_change_password')
+    logger.info('Columna agregada: users.pending_role_review')
+  }
+  if (!(await indexExists('users', 'idx_users_pending_review'))) {
+    await run('CREATE INDEX idx_users_pending_review ON users (pending_role_review)')
+    logger.info('Indice agregado: users.idx_users_pending_review')
   }
   if (!(await columnExists('users', 'lock_count'))) {
     await run('ALTER TABLE users ADD COLUMN lock_count INT NOT NULL DEFAULT 0 AFTER failed_attempts')
