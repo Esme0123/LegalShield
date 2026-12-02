@@ -106,9 +106,14 @@ export default function Dashboard() {
     let users = null
     if (usersResult.status === 'fulfilled') {
       const list = Array.isArray(usersResult.value?.users) ? usersResult.value.users : []
+      const now = Date.now()
+      // Un locked_until vencido ya no inhabilita la cuenta: solo cuentan los bloqueos vigentes.
+      const lockedNow = (user) =>
+        Boolean(user.isLocked) &&
+        (!user.lockedUntil || new Date(user.lockedUntil).getTime() > now)
       users = {
         active: list.filter((user) => Boolean(user.isActive)).length,
-        locked: list.filter((user) => Boolean(user.isLocked)).length,
+        locked: list.filter(lockedNow).length,
         total: list.length,
       }
     } else {
