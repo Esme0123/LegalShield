@@ -1,7 +1,9 @@
 import { useState } from 'react'
-import { Check, ShieldCheck, Ticket } from 'lucide-react'
+import { Check, Copy, ShieldCheck, Ticket } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAppStore } from '@/store/useAppStore'
+import { toast } from '@/store/toastStore'
+import { copyText } from '@/lib/clipboard'
 import { cn } from '@/lib/cn'
 import { formatDateTime } from '@/lib/format'
 
@@ -38,7 +40,21 @@ export default function TearTicket({
 }) {
   const [shred, setShred] = useState(false)
   const [torn, setTorn] = useState(status === 'validado')
+  const [copied, setCopied] = useState(false)
   const didactic = useAppStore((s) => s.didactic)
+
+  const shortHash = hash && hash.length > 18 ? `${hash.slice(0, 14)}…${hash.slice(-4)}` : hash
+
+  const handleCopyHash = async () => {
+    const ok = await copyText(hash)
+    if (!ok) {
+      toast.danger('No se pudo copiar', 'Seleccione el hash manualmente desde el comprobante')
+      return
+    }
+    setCopied(true)
+    toast.info('Hash SHA-256 copiado', `${String(hash).length} caracteres en el portapapeles`)
+    setTimeout(() => setCopied(false), 2200)
+  }
 
   const handleTear = () => {
     if (torn || shred) return
@@ -107,10 +123,27 @@ export default function TearTicket({
 
           <dl className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[10px] text-muted">
             <dt className="uppercase tracking-wider">Hash</dt>
-            <dd className="truncate text-right text-info">{hash}</dd>
+            <dd className="truncate text-right text-info" title={hash}>
+              {shortHash}
+            </dd>
             <dt className="uppercase tracking-wider">Firmante</dt>
             <dd className="truncate text-right text-ink">{signer}</dd>
           </dl>
+
+          <button
+            type="button"
+            onClick={handleCopyHash}
+            title={`Copiar SHA-256 completo (${String(hash ?? '').length} caracteres)`}
+            className={cn(
+              'mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[10px] transition-all duration-300',
+              copied
+                ? 'border-ok/70 bg-ok/10 text-ok'
+                : 'border-line/50 text-muted hover:border-accent/70 hover:text-accent',
+            )}
+          >
+            {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+            {copied ? 'Hash copiado' : 'Copiar SHA-256'}
+          </button>
 
           <div className="mt-3 flex items-center justify-between gap-2 border-t border-line/40 pt-2.5">
             {torn ? (

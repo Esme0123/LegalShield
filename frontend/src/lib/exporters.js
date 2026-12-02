@@ -1,4 +1,4 @@
-import { formatDateTime } from './format.js'
+import { APP_TIMEZONE, formatDateTime, formatIpAddress, timeZoneLabel } from './format.js'
 import {
   PDF_MARGIN,
   PDF_PALETTE,
@@ -7,6 +7,7 @@ import {
   drawPdfHeader,
   loadPdfTools,
   paintPdfFooters,
+  sha256Hex,
 } from './pdfExport.js'
 
 function downloadBlob(blob, filename) {
@@ -25,21 +26,29 @@ const csvCell = (value) => {
   return /[",\n;]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 
+/**
+ * CSV secundario compatible con Excel en espanol: BOM UTF-8 para que respete
+ * los acentos y punto y coma como separador (la coma es el decimal local).
+ */
 export function exportCsv(filename, headers, rows) {
-  const lines = [headers, ...rows].map((row) => row.map(csvCell).join(','))
+  const lines = [headers, ...rows].map((row) => row.map(csvCell).join(';'))
   const csv = `\uFEFF${lines.join('\r\n')}\r\n`
   downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), filename)
 }
 
 const LOG_COLUMNS = [
-  'Fecha / Hora',
+  'ID Marca',
+  'Fecha / Hora (UTC-4)',
   'Evento / Acción',
   'Nivel',
-  'Actor / User ID',
+  'Actor (User ID · Código · Rol)',
   'Detalles / Origen',
 ]
 
-const LOG_COLUMN_WIDTHS = [84, 108, 56, 84, 183]
+// Reporte horizontal (A4 landscape, 762 pt utiles): la columna de evento queda
+// con 196 pt, suficiente para que PASSWORD_CHANGE_REQUIRED o
+// ACCOUNT_UNLOCK_TOKEN_GENERATED se lean de una pieza, sin partir palabras.
+const LOG_COLUMN_WIDTHS = [52, 84, 196, 50, 122, 258]
 const LOG_COLUMN_WIDTH_TOTAL = LOG_COLUMN_WIDTHS.reduce((total, width) => total + width, 0)
 
 const SEVERITY_STYLES = {
@@ -62,13 +71,25 @@ function text(value, fallback = '') {
   return normalized || fallback
 }
 
+function logActor(item) {
+  const name = text(item.actor, 'SISTEMA')
+  const code = text(item.actorCode, '-')
+  const role = text(item.actorRole, '-')
+  return `${name}\n${code} · ${role}`
+}
+
 function logRow(item) {
   const ts = formatDateTime(item.ts)
-  const origin = text(item.target)
-  const details = [text(item.message, '-'), origin ? `Origen: ${origin}` : '']
-    .filter(Boolean)
-    .join('\n')
-  return [ts.full, text(item.type, '-'), text(item.severity, 'info'), text(item.actor, '-'), details]
+  const origin = formatIpAddress(item.target)
+  const details = [text(item.message, '-'), `Origen: ${origin}`].filter(Boolean).join('\n')
+  return [
+    text(item.id, '-'),
+    ts.full,
+    text(item.type, '-'),
+    text(item.severity, 'info'),
+    logActor(item),
+    details,
+  ]
 }
 
 export async function exportPdf({
@@ -78,20 +99,26 @@ export async function exportPdf({
   generatedBy = 'Usuario LegalShield',
   generatedAt = new Date(),
   filter = 'Todos',
+  timezone = timeZoneLabel(generatedAt),
 } = {}) {
   const { jsPDF, autoTable } = await loadPdfTools()
 
-  const doc = new jsPDF({ unit: 'pt', format: 'a4', compress: true })
+  // La bitacora es una tabla ancha: A4 horizontal evita cortes de texto en
+  // eventos largos y deja dos lineas comodas para el actor.
+  const doc = new jsPDF({ unit: 'pt', format: 'a4', orientation: 'landscape', compress: true })
   const pageWidth = doc.internal.pageSize.getWidth()
   const tableWidth = pageWidth - PDF_MARGIN * 2
   const columnWidths = LOG_COLUMN_WIDTHS.map(
     (width) => (width / LOG_COLUMN_WIDTH_TOTAL) * tableWidth,
   )
+  const emittedAt = generatedAt.toLocaleString('es-BO', {
+    timeZone: APP_TIMEZONE,
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  })
   const meta = [
-    {
-      label: 'Fecha de emisión',
-      value: generatedAt.toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' }),
-    },
+    { label: 'Fecha de emisión', value: emittedAt },
+    { label: 'Zona horaria', value: timezone },
     { label: 'Usuario emisor', value: generatedBy },
     { label: 'Filtro aplicado', value: filter },
     { label: 'Total de registros', value: String(rows.length) },
@@ -105,21 +132,44 @@ export async function exportPdf({
       }]]
   const tableStyles = corporateTableStyles()
 
+  // Sello del reporte: huella SHA-256 de exactamente lo exportado.
+  const integrityHash = await sha256Hex(
+    [
+      title,
+      `Zona horaria: ${timezone}`,
+      `Emitido: ${generatedAt.toISOString()} por ${generatedBy}`,
+      `Filtro: ${filter}`,
+      ...body.map((row) =>
+        Array.isArray(row)
+          ? row.map((cell) => (typeof cell === 'object' ? cell.content : cell)).join(' | ')
+          : String(row),
+      ),
+    ].join('\n'),
+  )
+
   autoTable(doc, {
     ...tableStyles,
     startY: PDF_TABLE_START,
-    margin: { top: PDF_TABLE_START, right: PDF_MARGIN, bottom: 54, left: PDF_MARGIN },
+    margin: { top: PDF_TABLE_START, right: PDF_MARGIN, bottom: 56, left: PDF_MARGIN },
     head: [LOG_COLUMNS],
     body,
     columnStyles: {
-      0: { cellWidth: columnWidths[0], textColor: PDF_PALETTE.muted },
-      1: { cellWidth: columnWidths[1], fontStyle: 'bold', textColor: PDF_PALETTE.navy },
-      2: { cellWidth: columnWidths[2], halign: 'center' },
-      3: { cellWidth: columnWidths[3] },
-      4: { cellWidth: columnWidths[4] },
+      0: { cellWidth: columnWidths[0], fontStyle: 'bold', textColor: PDF_PALETTE.navy, fontSize: 7.2 },
+      1: { cellWidth: columnWidths[1], textColor: PDF_PALETTE.muted, fontSize: 7.2 },
+      2: {
+        cellWidth: columnWidths[2],
+        fontStyle: 'bold',
+        textColor: PDF_PALETTE.navy,
+        fontSize: 8,
+        overflow: 'linebreak',
+        cellPadding: { top: 5, right: 6, bottom: 5, left: 6 },
+      },
+      3: { cellWidth: columnWidths[3], halign: 'center' },
+      4: { cellWidth: columnWidths[4], fontSize: 7.2 },
+      5: { cellWidth: columnWidths[5], fontSize: 7.2 },
     },
     didParseCell: (data) => {
-      if (data.section !== 'body' || data.column.index !== 2) return
+      if (data.section !== 'body' || data.column.index !== 3) return
       const severity = severityStyle(data.cell.raw)
       data.cell.text = [severity.label]
       data.cell.styles.fillColor = severity.bg
@@ -130,16 +180,18 @@ export async function exportPdf({
     didDrawPage: () => drawPdfHeader(doc, { title, meta }),
   })
 
-  paintPdfFooters(doc)
+  paintPdfFooters(doc, { integrityHash })
 
   doc.setProperties({
     title,
-    subject: 'Bitácora de seguridad',
+    subject: `Bitácora de seguridad · sello SHA-256 ${integrityHash}`,
     author: 'LegalShield Enterprise',
     creator: 'LegalShield Enterprise',
+    keywords: `auditoria,sha256,${integrityHash}`,
   })
 
   downloadBlob(doc.output('blob'), filename)
+  return integrityHash
 }
 
 const RISK_COLUMNS = [

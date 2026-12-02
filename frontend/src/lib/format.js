@@ -1,14 +1,85 @@
 export const pad = (value, size = 2) => String(value).padStart(size, '0')
 
+/**
+ * Zona horaria de la bitacora. Se puede sobreescribir con VITE_APP_TIMEZONE; por
+ * defecto el despacho opera en hora de Bolivia (UTC-4). Toda la UI, el PDF y el
+ * Excel muestran la misma hora rotulada con esta zona, sin importar el reloj del
+ * equipo que abra el sistema.
+ */
+export const APP_TIMEZONE =
+  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_APP_TIMEZONE) || 'America/La_Paz'
+
+const DATE_TIME_OPTIONS = {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+}
+
+function buildDateTimeFormatter() {
+  try {
+    return new Intl.DateTimeFormat('en-GB', { timeZone: APP_TIMEZONE, ...DATE_TIME_OPTIONS })
+  } catch {
+    // VITE_APP_TIMEZONE invalida: se cae al reloj del equipo en vez de romper.
+    return new Intl.DateTimeFormat('en-GB', DATE_TIME_OPTIONS)
+  }
+}
+
+const DATE_TIME_FORMATTER = buildDateTimeFormatter()
+
+/**
+ * Sello legible `UTC-4 · America/La_Paz` para encabezados y metadatos de
+ * reportes. `shortOffset` devuelve "GMT-4"; se normaliza a "UTC-4".
+ */
+export function timeZoneLabel(date = new Date()) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: APP_TIMEZONE,
+      timeZoneName: 'shortOffset',
+    }).formatToParts(date)
+    const raw = parts.find((part) => part.type === 'timeZoneName')?.value ?? 'UTC'
+    return `${raw.replace('GMT', 'UTC')} · ${APP_TIMEZONE}`
+  } catch {
+    return APP_TIMEZONE
+  }
+}
+
 export function formatDateTime(iso) {
   const d = new Date(iso)
-  return {
-    date: `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`,
-    time: `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`,
-    full: `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(
-      d.getMinutes(),
-    )}:${pad(d.getSeconds())}`,
+  if (Number.isNaN(d.getTime())) {
+    return { date: '-', time: '-', full: '-', dateKey: '', zone: APP_TIMEZONE }
   }
+  const parts = {}
+  for (const part of DATE_TIME_FORMATTER.formatToParts(d)) {
+    if (part.type !== 'literal') parts[part.type] = part.value
+  }
+  const date = `${parts.day}/${parts.month}/${parts.year}`
+  const time = `${parts.hour}:${parts.minute}:${parts.second}`
+  return {
+    date,
+    time,
+    full: `${date} ${time}`,
+    // Clave ordenable (YYYY-MM-DD) para los filtros Desde/Hasta.
+    dateKey: `${parts.year}-${parts.month}-${parts.day}`,
+    zone: APP_TIMEZONE,
+  }
+}
+
+/**
+ * Limpia direcciones IPv4 mapeadas en IPv6 (`::ffff:127.0.0.1` -> `127.0.0.1`).
+ * Los origenes locales se rotulan para que la traza sea inequivoca.
+ */
+export function formatIpAddress(ip) {
+  const raw = String(ip ?? '').trim()
+  if (!raw) return '-'
+  let clean = raw.replace(/^::ffff:/i, '')
+  if (clean.startsWith('[') && clean.endsWith(']')) clean = clean.slice(1, -1)
+  if (clean === 'localhost') clean = '127.0.0.1'
+  if (clean === '127.0.0.1' || clean === '::1') return `${clean} (Localhost)`
+  return clean
 }
 
 export function timeAgo(iso, now = Date.now()) {
@@ -41,6 +112,17 @@ export function toggleInList(list, value) {
 export function cryptoId(prefix = 'id') {
   const rand = Math.random().toString(36).slice(2, 8).toUpperCase()
   return `${prefix}-${rand}`
+}
+
+/** Cadena hexadecimal aleatoria de `bytes` bytes (32 -> SHA-256 de 64 chars). */
+export function randomHex(bytes = 32) {
+  const buffer = new Uint8Array(bytes)
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(buffer)
+  } else {
+    for (let i = 0; i < bytes; i += 1) buffer[i] = Math.floor(Math.random() * 256)
+  }
+  return Array.from(buffer, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
 export const clampPercent = (n) => `${clamp(n, 0, 100)}%`

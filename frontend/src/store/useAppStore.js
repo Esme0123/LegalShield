@@ -19,7 +19,7 @@ import {
   setTokens,
   usersApi,
 } from '@/lib/apiClient'
-import { cryptoId, nowIso, toggleInList } from '@/lib/format'
+import { cryptoId, nowIso, randomHex, toggleInList } from '@/lib/format'
 import { describeAuditEvent } from '@/lib/auditDescribe'
 
 const MAX_ATTEMPTS = 3
@@ -200,6 +200,9 @@ const apiLogToLog = (row) => ({
     row.actorRole ??
     (!row.userCode ? 'Sin sesión' : /^LEG-\d{4}-\d+$/.test(row.userCode) ? 'Cuenta eliminada' : 'Usuario no registrado'),
   target: row.ipAddress ?? 'api',
+  // Detalle crudo del evento: la vista forense lo muestra intacto y el PDF lo
+  // resume. Sin el, la fila solo conserva la frase legible.
+  details: row.details ?? null,
   message: describeAuditEvent(row),
 })
 
@@ -1056,7 +1059,9 @@ export const useAppStore = create((set, get) => ({
       serial: String(get().receipts.length + 1).padStart(4, '0'),
       title,
       subject,
-      hash: Math.random().toString(16).slice(2, 18),
+      // Sello de 64 caracteres hexadecimales (32 bytes) para que "Copiar
+      // SHA-256" entregue un valor completo y comparable con el del reporte.
+      hash: randomHex(32),
       signer: get().session?.name ?? 'Administrador',
       issuedAt: nowIso(),
       sourceLog: logId ?? null,
