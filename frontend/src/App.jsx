@@ -4,6 +4,7 @@ import AppLayout from '@/components/layout/AppLayout'
 import GlowCursor from '@/components/reactbits/GlowCursor'
 import Login from '@/pages/Login'
 import Dashboard from '@/pages/Dashboard'
+import Despacho from '@/pages/Despacho'
 import Roles from '@/pages/Roles'
 import UsersManagement from '@/pages/UsersManagement'
 import Cases from '@/pages/Cases'
@@ -58,6 +59,7 @@ export default function App() {
           }
         >
           <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/despacho" element={<Despacho />} />
           <Route path="/roles" element={<Roles />} />
           <Route path="/users" element={<UsersManagement />} />
           <Route path="/cases" element={<Cases />} />

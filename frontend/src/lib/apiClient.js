@@ -348,6 +348,32 @@ export const auditApi = {
   /** Bitacora de actividad (acciones de negocio): LOGS_VIEW. */
   activity: (filters, options) => get(`/audit/activity${qs(filters)}`, options),
   events: () => get('/audit/events'),
+  /** Salud de la bitacora: total inmutable y estado de los triggers (OSI). */
+  health: () => get('/audit/health'),
+}
+
+/* -------------------------------------------------------------------------- */
+/* SALUD DEL SERVIDOR                                                          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Comprueba `GET /health` (fuera del prefijo /api). Nunca lanza: devuelve un
+ * estado normalizado para que la vista Despacho pinte En linea / Degradado.
+ */
+export async function healthCheck() {
+  try {
+    const response = await fetch(`${API_BASE.replace(/\/api$/, '')}/health`)
+    const data = await response.json().catch(() => null)
+    return {
+      online: response.ok && data?.status === 'ok',
+      status: data?.status ?? (response.ok ? 'ok' : 'degraded'),
+      database: data?.database ?? 'unknown',
+      uptime: Number(data?.uptime ?? 0),
+      env: data?.env ?? null,
+    }
+  } catch {
+    return { online: false, status: 'offline', database: 'down', uptime: 0, env: null }
+  }
 }
 
 /* -------------------------------------------------------------------------- */

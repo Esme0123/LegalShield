@@ -15,6 +15,8 @@ router.get('/security', checkPermission('SECURITY_LOGS_VIEW'), asyncHandler(cont
 router.get('/all', checkPermission('SECURITY_LOGS_VIEW'), asyncHandler(controller.listAllLogs))
 router.get('/logs', checkPermission('SECURITY_LOGS_VIEW'), asyncHandler(controller.listSecurityLogs))
 router.get('/events', checkPermission('SECURITY_LOGS_VIEW'), asyncHandler(controller.listEventTypes))
+// Salud de la bitacora (total inmutable + triggers) para el panel del OSI.
+router.get('/health', checkPermission('SECURITY_LOGS_VIEW'), asyncHandler(controller.auditHealth))
 
 // Bitacora de actividad: acciones de negocio. LOGS_VIEW la muestra en el panel;
 // AUDIT_VIEW abre la seccion Auditoria con la actividad de todo el despacho.

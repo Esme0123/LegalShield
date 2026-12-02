@@ -182,4 +182,45 @@ async function listEventTypes(_req, res) {
   res.json({ events: result })
 }
 
-module.exports = { listSecurityLogs, listActivityLogs, listAllLogs, listEventTypes }
+/* -------------------------------------------------------------------------- */
+/* GET /api/audit/health                                                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Salud de la bitacora inmutable para el panel del OSI: total de registros y
+ * estado de los triggers que bloquean UPDATE/DELETE sobre security_logs.
+ * Requiere SECURITY_LOGS_VIEW (mismo permiso que la bitacora).
+ */
+async function auditHealth(_req, res) {
+  const [logs, triggers] = await Promise.all([
+    one(`SELECT COUNT(*) AS total, MAX("timestamp") AS "lastEntryAt" FROM security_logs`),
+    rows(
+      `SELECT TRIGGER_NAME AS "triggerName", EVENT_MANIPULATION AS "manipulation"
+         FROM information_schema.TRIGGERS
+        WHERE TRIGGER_SCHEMA = DATABASE()
+          AND EVENT_OBJECT_TABLE = 'security_logs'
+          AND ACTION_TIMING = 'BEFORE'
+          AND EVENT_MANIPULATION IN ('UPDATE', 'DELETE')`,
+    ),
+  ])
+
+  const required = ['UPDATE', 'DELETE']
+  const names = triggers.map((trigger) => trigger.triggerName)
+  const active = required.every((event) =>
+    triggers.some((trigger) => String(trigger.manipulation).toUpperCase() === event),
+  )
+
+  res.json({
+    totalSecurityLogs: Number(logs?.total ?? 0),
+    lastEntryAt: logs?.lastEntryAt ?? null,
+    triggers: {
+      status: active ? 'ACTIVO' : 'INACTIVO',
+      active,
+      count: triggers.length,
+      expected: required.length,
+      names,
+    },
+  })
+}
+
+module.exports = { listSecurityLogs, listActivityLogs, listAllLogs, listEventTypes, auditHealth }

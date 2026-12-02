@@ -15,6 +15,7 @@ import { timeAgo } from '@/lib/format'
 
 const TITLES = {
   '/dashboard': ['Panel de control', 'Estado operativo del despacho en tiempo real'],
+  '/despacho': ['Despacho', 'Sede, gobernanza y políticas de seguridad activas'],
   '/roles': ['Matriz de Permisos por Rol', 'Módulos, acciones y roles configurados'],
   '/users': ['Gestión de Usuarios (ABM)', 'Alta, edicion, baja logica y desbloqueo granular'],
   '/cases': ['Expedientes judiciales', 'Gestion de prueba documental restringida'],

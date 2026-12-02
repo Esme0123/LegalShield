@@ -33,7 +33,7 @@ const NAV_ITEMS = [
 
 const SESSION_TOOLS = [
   { to: '/profile', label: 'Mi perfil', icon: Briefcase, hint: 'Datos y credenciales' },
-  { to: '/dashboard', label: 'Despacho', icon: Building2, hint: 'Sede asignada' },
+  { to: '/despacho', label: 'Despacho', icon: Building2, hint: 'Sede y gobernanza' },
 ]
 
 function NavItem({ item, collapsed, onNavigate, allowed = true, passwordPending = false }) {
